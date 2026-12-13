@@ -1,0 +1,15 @@
+# environments
+.venv/
+.venv-*/
+node_modules/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+
+# build output and runtime data
+frontend/dist/
+data/*
+!data/.gitkeep
+
+# local config
+.env
