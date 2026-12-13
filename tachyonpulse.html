@@ -1,0 +1,1932 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>TachyonPulse – Python 3.15 Async & Thread Profiler</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-flame-graph@4/dist/d3-flamegraph.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/d3-flame-graph@4/dist/d3-flamegraph.css"/>
+<style>
+/* ============================================================
+   SECTION 1 – DESIGN TOKENS
+   ============================================================ */
+:root {
+  --title-bar:      #1f2a44;
+  --sidebar-bg:     #1b1f2a;
+  --sidebar-hover:  #2a3042;
+  --sidebar-active: #323a52;
+  --accent:         #0f6cbd;
+  --accent-hover:   #115ea3;
+  --accent-soft:    #e6f0fa;
+  --bg-app:         #f3f2f1;
+  --bg-card:        #ffffff;
+  --border:         #e1dfdd;
+  --text:           #201f1e;
+  --text-muted:     #605e5c;
+  --success:        #107c10;
+  --warning:        #c19c00;
+  --danger:         #d13438;
+  --radius:         6px;
+  --radius-card:    8px;
+  --shadow-card:    0 1.6px 3.6px rgba(0,0,0,.13),0 0.3px 0.9px rgba(0,0,0,.11);
+  --sidebar-width:  240px;
+  --title-bar-h:    48px;
+  --ribbon-h:       44px;
+  --transition-page:150ms ease;
+}
+[data-theme="dark"] {
+  --bg-app:    #1e1e1e;
+  --bg-card:   #292929;
+  --border:    #3b3b3b;
+  --text:      #d4d4d4;
+  --text-muted:#a0a0a0;
+  --accent-soft:#1a3a5c;
+}
+
+/* ============================================================
+   SECTION 2 – RESET & BASE
+   ============================================================ */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{font-family:'Inter',system-ui,sans-serif;font-size:14px;color:var(--text);background:var(--bg-app)}
+code,pre,.mono{font-family:'JetBrains Mono',monospace}
+*{scrollbar-width:thin;scrollbar-color:#555 transparent}
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-thumb{background:#555;border-radius:3px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:0ms!important;animation-duration:0ms!important}}
+
+/* ============================================================
+   SECTION 3 – LAYOUT SHELL
+   ============================================================ */
+#app{
+  display:grid;
+  grid-template-areas:"titlebar titlebar" "ribbon ribbon" "sidebar main";
+  grid-template-rows:var(--title-bar-h) var(--ribbon-h) 1fr;
+  grid-template-columns:var(--sidebar-width) 1fr;
+  height:100vh;
+  transition:grid-template-columns 200ms ease;
+}
+#app.sidebar-collapsed{--sidebar-width:64px;grid-template-columns:64px 1fr}
+
+/* ============================================================
+   SECTION 4 – TITLE BAR
+   ============================================================ */
+#title-bar{grid-area:titlebar;display:flex;align-items:center;gap:12px;padding:0 16px;background:var(--title-bar);color:#fff;height:var(--title-bar-h);z-index:100}
+#title-bar .tb-brand{display:flex;align-items:center;gap:8px;flex-shrink:0;font-weight:700;font-size:15px;letter-spacing:.01em}
+#title-bar .tb-search-wrap{flex:1;display:flex;justify-content:center}
+#title-bar .tb-search{width:100%;max-width:420px;height:30px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);border-radius:var(--radius);color:#fff;padding:0 10px 0 32px;font-size:13px;font-family:inherit;transition:background 150ms}
+#title-bar .tb-search::placeholder{color:rgba(255,255,255,.55)}
+#title-bar .tb-search:focus{background:rgba(255,255,255,.2);outline:none;border-color:rgba(255,255,255,.4)}
+.tb-search-icon{position:absolute;left:10px;top:50%;transform:translateY(-50%);pointer-events:none;opacity:.6}
+#title-bar .tb-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.tb-pill{display:flex;align-items:center;gap:5px;font-size:11px;font-weight:600;background:rgba(16,124,16,.25);color:#6fcf6f;border:1px solid rgba(16,124,16,.4);border-radius:20px;padding:2px 10px 2px 7px;white-space:nowrap}
+.tb-pill .dot{width:7px;height:7px;border-radius:50%;background:#6fcf6f;display:inline-block}
+.tb-btn{display:flex;align-items:center;gap:5px;height:30px;padding:0 10px;border-radius:var(--radius);font-size:12px;font-weight:500;font-family:inherit;cursor:pointer;transition:background 150ms}
+.tb-btn-primary{background:var(--accent);color:#fff;border:none}
+.tb-btn-primary:hover{background:var(--accent-hover)}
+.tb-btn-icon{background:transparent;border:none;color:rgba(255,255,255,.8);width:32px;height:32px;padding:0;display:flex;align-items:center;justify-content:center;border-radius:var(--radius);cursor:pointer}
+.tb-btn-icon:hover{background:rgba(255,255,255,.12);color:#fff}
+.tb-avatar{width:30px;height:30px;border-radius:50%;background:var(--accent);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;color:#fff;cursor:pointer;flex-shrink:0}
+#hamburger-btn{background:transparent;border:none;color:rgba(255,255,255,.8);width:36px;height:36px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius);cursor:pointer;flex-shrink:0}
+#hamburger-btn:hover{background:rgba(255,255,255,.12);color:#fff}
+/* WS indicator in title bar */
+#ws-indicator{display:flex;align-items:center;gap:5px;font-size:11px;font-weight:600;padding:3px 8px;border-radius:20px;border:1px solid rgba(255,255,255,.15);color:rgba(255,255,255,.7);cursor:pointer;white-space:nowrap}
+#ws-indicator .ws-led{width:7px;height:7px;border-radius:50%;background:#6fcf6f;box-shadow:0 0 5px rgba(111,207,111,.8)}
+#ws-indicator.ws-off .ws-led{background:var(--danger);box-shadow:0 0 5px rgba(209,52,56,.7)}
+#ws-indicator.ws-off{color:rgba(255,100,100,.8)}
+
+/* ============================================================
+   SECTION 5 – RIBBON BAR
+   ============================================================ */
+#ribbon{grid-area:ribbon;display:flex;align-items:stretch;background:var(--bg-card);border-bottom:1px solid var(--border);padding:0 16px;overflow-x:auto;z-index:90;user-select:none}
+.ribbon-tab{display:flex;align-items:center;padding:0 14px;font-size:13px;font-weight:500;color:var(--text-muted);border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap;transition:color 120ms,border-color 120ms;background:transparent;border-top:none;border-left:none;border-right:none;font-family:inherit}
+.ribbon-tab:hover{color:var(--text)}
+.ribbon-tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+.ribbon-divider{width:1px;background:var(--border);margin:8px 6px;flex-shrink:0}
+.ribbon-group{display:flex;align-items:stretch;gap:2px;padding:0 8px;position:relative}
+.ribbon-group::after{content:attr(data-label);position:absolute;bottom:2px;left:50%;transform:translateX(-50%);font-size:9px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--text-muted);white-space:nowrap;pointer-events:none}
+.ribbon-group-inner{display:flex;align-items:center;gap:2px;padding-bottom:14px}
+.ribbon-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:44px;height:36px;padding:0 6px;font-size:11px;font-family:inherit;font-weight:500;color:var(--text);background:transparent;border:1px solid transparent;border-radius:4px;cursor:pointer;transition:background 120ms,border-color 120ms;white-space:nowrap}
+.ribbon-btn:hover{background:var(--accent-soft);border-color:var(--border);color:var(--accent)}
+.ribbon-btn.active{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+
+/* ============================================================
+   SECTION 6 – SIDEBAR
+   ============================================================ */
+#sidebar{grid-area:sidebar;background:var(--sidebar-bg);color:rgba(255,255,255,.85);display:flex;flex-direction:column;overflow:hidden;transition:width 200ms ease;width:var(--sidebar-width);min-width:0;z-index:80;overflow-y:auto}
+.sidebar-section-label{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:rgba(255,255,255,.35);padding:14px 16px 4px;white-space:nowrap;overflow:hidden}
+#app.sidebar-collapsed .sidebar-section-label{opacity:0;pointer-events:none}
+#sidebar-target{padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.07)}
+#sidebar-target select,#sidebar-target input{width:100%;height:28px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:4px;color:rgba(255,255,255,.9);font-size:12px;font-family:inherit;padding:0 8px;margin-top:4px;transition:background 150ms}
+#sidebar-target select:focus,#sidebar-target input:focus{background:rgba(255,255,255,.12);outline:1px solid var(--accent)}
+#sidebar-target button{margin-top:6px;width:100%;height:28px;background:var(--accent);color:#fff;border:none;border-radius:4px;font-size:12px;font-family:inherit;font-weight:600;cursor:pointer;transition:background 150ms}
+#sidebar-target button:hover{background:var(--accent-hover)}
+#app.sidebar-collapsed #sidebar-target{display:none}
+nav#sidebar-nav{flex:1;padding:4px 0}
+.nav-item{display:flex;align-items:center;gap:10px;padding:0 16px;height:36px;font-size:13px;font-weight:500;color:rgba(255,255,255,.75);cursor:pointer;transition:background 120ms,color 120ms;border-left:3px solid transparent;white-space:nowrap;position:relative;text-decoration:none;user-select:none}
+.nav-item:hover{background:var(--sidebar-hover);color:rgba(255,255,255,.95)}
+.nav-item[aria-current="page"]{background:var(--sidebar-active);color:#fff;border-left-color:var(--accent)}
+.nav-item svg{flex-shrink:0}
+.nav-item .nav-label{overflow:hidden;transition:opacity 150ms,width 150ms}
+#app.sidebar-collapsed .nav-item .nav-label{opacity:0;width:0;overflow:hidden}
+#app.sidebar-collapsed .nav-item{justify-content:center;padding:0;border-left:none}
+#app.sidebar-collapsed .nav-item[aria-current="page"]{background:var(--sidebar-active)}
+.nav-item[data-tip]{position:relative}
+#app.sidebar-collapsed .nav-item[data-tip]:hover::after{content:attr(data-tip);position:absolute;left:68px;top:50%;transform:translateY(-50%);background:#333;color:#fff;font-size:12px;padding:4px 8px;border-radius:4px;white-space:nowrap;pointer-events:none;z-index:999}
+.nav-badge{margin-left:auto;min-width:18px;height:18px;padding:0 5px;background:var(--danger);color:#fff;font-size:10px;font-weight:700;border-radius:9px;display:flex;align-items:center;justify-content:center}
+#app.sidebar-collapsed .nav-badge{display:none}
+#sidebar-status{border-top:1px solid rgba(255,255,255,.07);padding:10px 12px}
+.status-row{display:flex;align-items:center;gap:8px;font-size:12px;color:rgba(255,255,255,.6);margin-bottom:6px}
+.ws-dot{width:8px;height:8px;border-radius:50%;background:var(--success);flex-shrink:0;box-shadow:0 0 6px rgba(16,124,16,.7)}
+.ws-dot.disconnected{background:var(--danger);box-shadow:0 0 6px rgba(209,52,56,.6)}
+.sidebar-toggle-row{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:rgba(255,255,255,.6);margin-bottom:4px}
+.toggle-switch{width:34px;height:18px;position:relative;flex-shrink:0}
+.toggle-switch input{opacity:0;width:0;height:0;position:absolute}
+.toggle-track{position:absolute;inset:0;background:rgba(255,255,255,.2);border-radius:9px;cursor:pointer;transition:background 200ms}
+.toggle-track::after{content:'';position:absolute;left:2px;top:2px;width:14px;height:14px;background:#fff;border-radius:50%;transition:transform 200ms}
+.toggle-switch input:checked+.toggle-track{background:var(--accent)}
+.toggle-switch input:checked+.toggle-track::after{transform:translateX(16px)}
+.sidebar-label-sm{font-size:10px;color:rgba(255,255,255,.3);text-align:center;margin-top:6px;font-weight:500;letter-spacing:.02em}
+#app.sidebar-collapsed #sidebar-status{display:none}
+@media(max-width:899px){
+  #app{grid-template-areas:"titlebar titlebar" "ribbon ribbon" "main main";grid-template-columns:1fr}
+  #sidebar{position:fixed;top:0;left:0;bottom:0;transform:translateX(-100%);transition:transform 200ms ease;z-index:200;width:240px!important}
+  #sidebar.open{transform:translateX(0)}
+  #sidebar-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:199}
+  #sidebar-overlay.show{display:block}
+}
+
+/* ============================================================
+   SECTION 7 – MAIN / PAGES
+   ============================================================ */
+#main{grid-area:main;overflow-y:auto;background:var(--bg-app);display:flex;flex-direction:column}
+.page-inner{flex:1;padding:24px;max-width:1600px;width:100%;margin:0 auto}
+.page-header{margin-bottom:20px}
+.page-breadcrumb{font-size:12px;color:var(--text-muted);margin-bottom:4px}
+.page-breadcrumb a{color:var(--accent);text-decoration:none}
+.page-breadcrumb a:hover{text-decoration:underline}
+.page-title-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.page-title{font-size:20px;font-weight:700;color:var(--text)}
+.cli-chip{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-family:'JetBrains Mono',monospace;background:var(--bg-card);border:1px solid var(--border);border-radius:20px;padding:3px 10px;color:var(--text-muted)}
+.page{display:none}
+.page.active{display:block;animation:pageIn var(--transition-page) forwards}
+@keyframes pageIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+
+/* ============================================================
+   SECTION 8 – CARDS
+   ============================================================ */
+.card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-card);box-shadow:var(--shadow-card);overflow:hidden}
+.card-header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border)}
+.card-title{font-size:13px;font-weight:700;color:var(--text);letter-spacing:.01em}
+.card-body{padding:16px}
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:16px;margin-bottom:20px}
+.kpi-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-card);box-shadow:var(--shadow-card);padding:16px;border-top:3px solid var(--border)}
+.kpi-card.green{border-top-color:var(--success)}.kpi-card.blue{border-top-color:var(--accent)}.kpi-card.amber{border-top-color:var(--warning)}.kpi-card.red{border-top-color:var(--danger)}
+.kpi-value{font-size:28px;font-weight:700;color:var(--text);line-height:1;margin-bottom:4px}
+.kpi-label{font-size:12px;color:var(--text-muted)}
+.kpi-trend{font-size:11px;font-weight:600;margin-top:4px}
+.kpi-trend.up{color:var(--success)}.kpi-trend.down{color:var(--danger)}.kpi-trend.flat{color:var(--text-muted)}
+
+/* ============================================================
+   SECTION 9 – BUTTONS
+   ============================================================ */
+.btn{display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 12px;border-radius:var(--radius);font-size:13px;font-weight:500;font-family:inherit;cursor:pointer;transition:background 120ms,border-color 120ms,color 120ms;white-space:nowrap}
+.btn-primary{background:var(--accent);color:#fff;border:1px solid var(--accent)}
+.btn-primary:hover{background:var(--accent-hover);border-color:var(--accent-hover)}
+.btn-secondary{background:var(--bg-card);color:var(--text);border:1px solid var(--border)}
+.btn-secondary:hover{background:var(--bg-app);border-color:#aaa}
+.btn-subtle{background:transparent;color:var(--text-muted);border:1px solid transparent}
+.btn-subtle:hover{background:var(--bg-app);color:var(--text)}
+.btn-danger{background:var(--danger);color:#fff;border:1px solid var(--danger)}
+.btn-danger:hover{background:#b02a2d}
+.btn-sm{height:26px;padding:0 8px;font-size:12px}
+.btn-xs{height:22px;padding:0 6px;font-size:11px}
+
+/* ============================================================
+   SECTION 10 – TABLES
+   ============================================================ */
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+thead th{position:sticky;top:0;background:var(--bg-card);padding:8px 12px;text-align:left;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-muted);border-bottom:1px solid var(--border);white-space:nowrap}
+tbody tr:nth-child(even){background:color-mix(in srgb,var(--bg-app) 60%,transparent)}
+tbody tr:hover{background:var(--accent-soft)}
+tbody td{padding:7px 12px;border-bottom:1px solid color-mix(in srgb,var(--border) 50%,transparent);vertical-align:middle}
+tbody td.mono{font-family:'JetBrains Mono',monospace;font-size:12px}
+
+/* ============================================================
+   SECTION 11 – BADGES
+   ============================================================ */
+.badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:600;line-height:1.4}
+.badge-success{background:color-mix(in srgb,var(--success) 15%,transparent);color:var(--success)}
+.badge-warning{background:color-mix(in srgb,var(--warning) 15%,transparent);color:var(--warning)}
+.badge-danger{background:color-mix(in srgb,var(--danger) 15%,transparent);color:var(--danger)}
+.badge-info{background:var(--accent-soft);color:var(--accent)}
+.badge-muted{background:color-mix(in srgb,var(--text-muted) 12%,transparent);color:var(--text-muted)}
+
+/* ============================================================
+   SECTION 12 – FORM CONTROLS
+   ============================================================ */
+.form-input,.form-select{height:32px;padding:0 8px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg-card);color:var(--text);font-size:13px;font-family:inherit;transition:border-color 150ms}
+.form-input:focus,.form-select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 20%,transparent)}
+input[type=range]{accent-color:var(--accent);cursor:pointer}
+
+/* ============================================================
+   SECTION 13 – TABS
+   ============================================================ */
+.tab-bar{display:flex;border-bottom:1px solid var(--border);margin-bottom:16px;overflow-x:auto}
+.tab-btn{padding:8px 14px;font-size:13px;font-weight:500;color:var(--text-muted);background:transparent;border:none;border-bottom:2px solid transparent;cursor:pointer;font-family:inherit;transition:color 120ms,border-color 120ms;white-space:nowrap}
+.tab-btn:hover{color:var(--text)}
+.tab-btn.active{color:var(--accent);border-bottom-color:var(--accent)}
+
+/* ============================================================
+   SECTION 14 – D3 CHARTS
+   ============================================================ */
+.chart-wrap{position:relative;width:100%}
+.chart-tooltip{position:absolute;pointer-events:none;background:var(--title-bar);color:#fff;font-size:11px;padding:6px 10px;border-radius:var(--radius);box-shadow:var(--shadow-card);opacity:0;transition:opacity 100ms;line-height:1.5;z-index:50;min-width:110px}
+.chart-tooltip.visible{opacity:1}
+
+/* ============================================================
+   SECTION 15 – FLAMEGRAPH / DARK PANELS
+   ============================================================ */
+.dark-panel{background:#1b1f2a;border-radius:var(--radius-card);overflow:hidden;border:1px solid rgba(255,255,255,.07)}
+.dark-panel-header{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid rgba(255,255,255,.07);font-size:13px;color:rgba(255,255,255,.8);font-weight:600;gap:10px;flex-wrap:wrap}
+#flamegraph-container{padding:12px;min-height:280px}
+.d3-flame-graph rect.frame-blocker{fill:#c0392b!important}.d3-flame-graph rect.frame-async{fill:#2980b9!important}
+.d3-flame-graph rect.frame-python{fill:#27ae60!important}.d3-flame-graph rect.frame-c_ext{fill:#8e44ad!important}
+.d3-flame-graph rect.frame-kernel{fill:#e67e22!important}.d3-flame-graph rect.frame-root{fill:#2c3e50!important}
+.d3-flame-graph rect.highlighted{stroke:var(--accent)!important;stroke-width:2px!important}
+#traceback-output{background:#1b1f2a;color:#a9b7d4;font-family:'JetBrains Mono',monospace;font-size:12px;padding:14px;border-radius:var(--radius-card);min-height:100px;overflow-x:auto;white-space:pre;border:1px solid rgba(255,255,255,.07)}
+
+/* ============================================================
+   SECTION 16 – EMPTY STATES
+   ============================================================ */
+.empty-state{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:48px 24px;color:var(--text-muted);font-size:14px}
+.empty-state svg{opacity:.4}
+.empty-state p{text-align:center;max-width:280px;line-height:1.5}
+
+/* ============================================================
+   SECTION 17 – FOOTER
+   ============================================================ */
+#app-footer{padding:8px 24px;font-size:11px;color:var(--text-muted);border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;background:var(--bg-card)}
+
+/* ============================================================
+   SECTION 18 – UTILITY / GRID
+   ============================================================ */
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px}
+@media(max-width:1100px){.grid-2,.grid-3{grid-template-columns:1fr}}
+.mb-4{margin-bottom:16px}.mb-6{margin-bottom:24px}
+.flex-row{display:flex;align-items:center;gap:8px}.flex-wrap{flex-wrap:wrap}
+.spacer{flex:1}.text-muted{color:var(--text-muted);font-size:12px}.text-sm{font-size:12px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);border:0}
+.fault-row{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:var(--radius);font-size:12px;margin-bottom:6px;border:1px solid var(--border);background:var(--bg-card);flex-wrap:wrap}
+.fault-row.active-fault{border-color:color-mix(in srgb,var(--danger) 40%,transparent);background:color-mix(in srgb,var(--danger) 6%,var(--bg-card))}
+.fault-row .fault-name{font-weight:600;flex:1;min-width:120px}
+.fault-row .fault-status{margin-left:auto}
+.inspector-pane{display:none}.inspector-pane.active{display:block}
+.snap-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg-card);margin-bottom:8px}
+.snap-item:hover{border-color:var(--accent)}
+.blocker-row{cursor:pointer}
+.blocker-detail{display:none;padding:8px 16px;background:var(--bg-app);border-left:3px solid var(--accent);font-size:12px;color:var(--text-muted)}
+.blocker-detail.open{display:block}
+.settings-section{margin-bottom:28px}
+.settings-section h3{font-size:14px;font-weight:700;color:var(--text);margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid var(--border)}
+.settings-row{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid color-mix(in srgb,var(--border) 50%,transparent);font-size:13px}
+.kbd{display:inline-flex;align-items:center;padding:2px 6px;background:var(--bg-app);border:1px solid var(--border);border-radius:4px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--text)}
+
+/* ============================================================
+   SECTION 19 – TOAST NOTIFICATIONS
+   ============================================================ */
+#toast-container{position:fixed;bottom:24px;right:24px;z-index:9999;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.toast{display:flex;align-items:flex-start;gap:10px;padding:12px 16px;border-radius:var(--radius-card);box-shadow:0 4px 16px rgba(0,0,0,.18);font-size:13px;min-width:280px;max-width:380px;pointer-events:all;animation:toastIn 200ms ease forwards;background:var(--bg-card);border:1px solid var(--border);color:var(--text)}
+.toast.closing{animation:toastOut 200ms ease forwards}
+@keyframes toastIn{from{opacity:0;transform:translateX(40px)}to{opacity:1;transform:translateX(0)}}
+@keyframes toastOut{from{opacity:1;transform:translateX(0)}to{opacity:0;transform:translateX(40px)}}
+.toast-icon{flex-shrink:0;margin-top:1px}
+.toast-body{flex:1}
+.toast-title{font-weight:700;font-size:13px;margin-bottom:2px}
+.toast-msg{font-size:12px;color:var(--text-muted)}
+.toast-close{background:none;border:none;cursor:pointer;color:var(--text-muted);font-size:16px;line-height:1;padding:0 2px;flex-shrink:0}
+.toast.toast-info .toast-icon{color:var(--accent)}
+.toast.toast-success .toast-icon{color:var(--success)}
+.toast.toast-warning .toast-icon{color:var(--warning)}
+.toast.toast-danger .toast-icon{color:var(--danger)}
+.toast.toast-danger{border-color:color-mix(in srgb,var(--danger) 30%,transparent);background:color-mix(in srgb,var(--danger) 5%,var(--bg-card))}
+.toast.toast-warning{border-color:color-mix(in srgb,var(--warning) 30%,transparent)}
+
+/* ============================================================
+   SECTION 20 – COMMAND PALETTE
+   ============================================================ */
+#cmd-overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:8000;display:none;align-items:flex-start;justify-content:center;padding-top:80px}
+#cmd-overlay.open{display:flex}
+#cmd-box{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-card);box-shadow:0 8px 32px rgba(0,0,0,.3);width:100%;max-width:560px;overflow:hidden}
+#cmd-input{width:100%;height:48px;padding:0 16px;border:none;border-bottom:1px solid var(--border);background:var(--bg-card);color:var(--text);font-size:15px;font-family:inherit;outline:none}
+#cmd-input::placeholder{color:var(--text-muted)}
+#cmd-results{max-height:360px;overflow-y:auto}
+.cmd-item{display:flex;align-items:center;gap:12px;padding:10px 16px;cursor:pointer;font-size:13px;color:var(--text);transition:background 100ms}
+.cmd-item:hover,.cmd-item.selected{background:var(--accent-soft);color:var(--accent)}
+.cmd-item svg{flex-shrink:0;color:var(--text-muted)}
+.cmd-item:hover svg,.cmd-item.selected svg{color:var(--accent)}
+.cmd-item .cmd-label{flex:1;font-weight:500}
+.cmd-item .cmd-hint{font-size:11px;color:var(--text-muted)}
+.cmd-section{padding:6px 16px 2px;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted)}
+#cmd-empty{padding:24px;text-align:center;color:var(--text-muted);font-size:13px}
+
+/* ============================================================
+   SECTION 21 – ASYNC TASK GRAPH
+   ============================================================ */
+#task-graph-svg{width:100%;background:#1b1f2a;border-radius:var(--radius-card)}
+.task-node rect{rx:6;cursor:pointer;transition:opacity 150ms}
+.task-node text{font-size:11px;fill:#e0e8f4;font-family:'JetBrains Mono',monospace;pointer-events:none}
+.task-link{fill:none;stroke:rgba(100,160,255,.35);stroke-width:1.5}
+.task-link.awaiting{stroke:#e67e22;stroke-dasharray:5,3}
+.task-tooltip{position:absolute;pointer-events:none;background:var(--title-bar);color:#fff;font-size:11px;padding:7px 11px;border-radius:var(--radius);box-shadow:var(--shadow-card);opacity:0;transition:opacity 100ms;z-index:50;line-height:1.6;min-width:160px}
+.task-tooltip.visible{opacity:1}
+
+/* ============================================================
+   SECTION 22 – HEATMAP / HISTOGRAM / SCATTER
+   ============================================================ */
+#heatmap-wrap svg,.histogram-wrap svg,.scatter-wrap svg{width:100%}
+
+/* ============================================================
+   SECTION 23 – GC STATS
+   ============================================================ */
+.gc-bar-wrap{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.gc-bar-bg{flex:1;height:8px;background:var(--border);border-radius:4px;overflow:hidden}
+.gc-bar-fill{height:100%;border-radius:4px;transition:width 400ms ease}
+
+/* ============================================================
+   SECTION 24 – NETWORK I/O
+   ============================================================ */
+.conn-state-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0}
+.conn-state-dot.established{background:var(--success)}.conn-state-dot.time-wait{background:var(--warning)}.conn-state-dot.close-wait{background:var(--danger)}
+</style>
+</head>
+<body>
+
+<!-- TOAST CONTAINER -->
+<div id="toast-container" aria-live="polite" aria-atomic="false"></div>
+
+<!-- COMMAND PALETTE -->
+<div id="cmd-overlay" role="dialog" aria-modal="true" aria-label="Command palette" onclick="cmdClose(event)">
+  <div id="cmd-box">
+    <input id="cmd-input" type="text" placeholder="Search commands and pages…" autocomplete="off"
+           oninput="cmdFilter(this.value)" onkeydown="cmdKey(event)" aria-label="Command palette search"/>
+    <div id="cmd-results"></div>
+    <div id="cmd-empty" style="display:none">No results</div>
+  </div>
+</div>
+
+<!-- APP SHELL -->
+<div id="app">
+  <div id="sidebar-overlay" onclick="closeSidebar()"></div>
+
+  <!-- TITLE BAR -->
+  <header id="title-bar" role="banner">
+    <button id="hamburger-btn" onclick="toggleSidebar()" aria-label="Toggle sidebar" title="[ Toggle sidebar">
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor">
+        <rect y="2" width="18" height="2" rx="1"/><rect y="8" width="18" height="2" rx="1"/><rect y="14" width="18" height="2" rx="1"/>
+      </svg>
+    </button>
+    <div class="tb-brand">
+      <svg width="22" height="22" viewBox="0 0 22 22" fill="none"><circle cx="11" cy="11" r="11" fill="var(--accent)"/><path d="M12.5 3L6 12h5.5L9.5 19 16 10h-5.5L12.5 3z" fill="#fff"/></svg>
+      <span>TachyonPulse</span>
+    </div>
+    <div class="tb-search-wrap">
+      <div style="position:relative;width:100%;max-width:420px;">
+        <svg class="tb-search-icon" width="14" height="14" viewBox="0 0 16 16" fill="rgba(255,255,255,.6)"><path d="M6.5 1a5.5 5.5 0 0 1 4.383 8.823l3.896 3.9a.75.75 0 0 1-1.06 1.06l-3.9-3.896A5.5 5.5 0 1 1 6.5 1zm0 1.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg>
+        <input id="global-search" class="tb-search" type="search" placeholder="Search functions, tasks, snapshots… (Ctrl+K for commands)"
+               aria-label="Global search" autocomplete="off" oninput="onGlobalSearch(this.value)" onfocus="this.select()"/>
+      </div>
+    </div>
+    <div class="tb-actions">
+      <!-- WS connection indicator -->
+      <div id="ws-indicator" class="ws-off" title="WebSocket – click to connect" onclick="toggleWebSocket()" tabindex="0" role="button" aria-label="WebSocket connection">
+        <span class="ws-led"></span>
+        <span id="ws-label">WS Off</span>
+      </div>
+      <span id="export-html-btn" class="tb-btn tb-btn-primary" onclick="exportHTMLReport()" role="button" tabindex="0" title="Export HTML Report" style="cursor:pointer;">
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor"><path d="M2 12.5V14h12v-1.5H2zm5-10v7.3L4.35 7.15l-1.06 1.06L7 11.92l3.71-3.71-1.06-1.06L8 9.8V2.5H7z"/></svg>
+        Export
+      </span>
+      <div id="fp-status-pill" class="tb-pill" title="Zero-Pause Frame Pointers Active"><span class="dot"></span><span>Frame Pointers</span></div>
+      <button class="tb-btn-icon" onclick="openCommandPalette()" title="Command Palette (Ctrl+K)" aria-label="Command palette">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M14 1a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1h12zM2 0a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V2a2 2 0 0 0-2-2H2z"/><path d="M6.146 4.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708l-3 3a.5.5 0 0 1-.708-.708L8.793 7.5 6.146 4.854a.5.5 0 0 1 0-.708zM11 10.5a.5.5 0 0 1 .5-.5h1a.5.5 0 0 1 0 1h-1a.5.5 0 0 1-.5-.5z"/></svg>
+      </button>
+      <button id="theme-toggle-btn" class="tb-btn-icon" onclick="toggleTheme()" title="Toggle theme" aria-label="Toggle theme">
+        <svg id="theme-icon-sun" width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 11a3 3 0 1 1 0-6 3 3 0 0 1 0 6zm0 1a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM8 0a.5.5 0 0 1 .5.5v1a.5.5 0 0 1-1 0v-1A.5.5 0 0 1 8 0zm0 13a.5.5 0 0 1 .5.5v1a.5.5 0 0 1-1 0v-1A.5.5 0 0 1 8 13zm8-5a.5.5 0 0 1-.5.5h-1a.5.5 0 0 1 0-1h1a.5.5 0 0 1 .5.5zM2 8a.5.5 0 0 1-.5.5h-1a.5.5 0 0 1 0-1h1A.5.5 0 0 1 2 8zm10.657-5.657a.5.5 0 0 1 0 .707l-.707.707a.5.5 0 0 1-.707-.707l.707-.707a.5.5 0 0 1 .707 0zm-9.193 9.193a.5.5 0 0 1 0 .707l-.707.707a.5.5 0 0 1-.707-.707l.707-.707a.5.5 0 0 1 .707 0zm9.193 2.121a.5.5 0 0 1-.707 0l-.707-.707a.5.5 0 0 1 .707-.707l.707.707a.5.5 0 0 1 0 .707zM4.464 4.465a.5.5 0 0 1-.707 0l-.707-.707a.5.5 0 0 1 .707-.707l.707.707a.5.5 0 0 1 0 .707z"/></svg>
+        <svg id="theme-icon-moon" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" style="display:none;"><path d="M6 .278a.768.768 0 0 1 .08.858 7.208 7.208 0 0 0-.878 3.46c0 4.021 3.278 7.277 7.318 7.277.527 0 1.04-.055 1.533-.16a.787.787 0 0 1 .81.316.733.733 0 0 1-.031.893A8.349 8.349 0 0 1 8.344 16C3.734 16 0 12.286 0 7.71 0 4.266 2.114 1.312 5.124.06A.752.752 0 0 1 6 .278z"/></svg>
+      </button>
+      <div class="tb-avatar" title="User">TP</div>
+    </div>
+  </header>
+
+  <!-- RIBBON -->
+  <div id="ribbon" role="toolbar" aria-label="Ribbon toolbar">
+    <button class="ribbon-tab active" data-ribbon="home" onclick="switchRibbonTab('home',this)">Home</button>
+    <button class="ribbon-tab" data-ribbon="profile" onclick="switchRibbonTab('profile',this)">Profile</button>
+    <button class="ribbon-tab" data-ribbon="analyze" onclick="switchRibbonTab('analyze',this)">Analyze</button>
+    <button class="ribbon-tab" data-ribbon="view" onclick="switchRibbonTab('view',this)">View</button>
+    <div class="ribbon-divider"></div>
+
+    <!-- HOME -->
+    <div id="ribbon-panel-home" class="ribbon-group" data-label="Workload" style="display:flex;">
+      <div class="ribbon-group-inner">
+        <button class="ribbon-btn" id="btn-block-gil" onclick="injectFault('block_gil')">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm0 1.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11z"/><path d="M7.25 7.25h1.5v3h-1.5z"/></svg>Block GIL
+        </button>
+        <button class="ribbon-btn" id="btn-block-io" onclick="injectFault('block_io')">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0a8 8 0 1 0 0 16A8 8 0 0 0 8 0zm.5 4.5v4a.5.5 0 0 1-1 0v-4a.5.5 0 0 1 1 0zm0 6a.5.5 0 1 1-1 0 .5.5 0 0 1 1 0z"/></svg>Block I/O
+        </button>
+        <button class="ribbon-btn" id="btn-cpu-spin" onclick="injectFault('cpu_spin')">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2v1z"/><path d="M8 1a.5.5 0 0 1 .5.5v3.793l1.854-1.853a.5.5 0 0 1 .707.707L8.354 7.854a.5.5 0 0 1-.707 0L4.939 5.147a.5.5 0 1 1 .707-.707L7.5 6.293V1.5A.5.5 0 0 1 8 1z"/></svg>CPU Spin
+        </button>
+        <button class="ribbon-btn" id="btn-mem-alloc" onclick="injectFault('mem_alloc')">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M14 1H2a1 1 0 0 0-1 1v3h14V2a1 1 0 0 0-1-1zm1 5H1v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6zM5 10a1 1 0 0 1-2 0 1 1 0 0 1 2 0zm3 0a1 1 0 0 1-2 0 1 1 0 0 1 2 0zm3 0a1 1 0 0 1-2 0 1 1 0 0 1 2 0z"/></svg>Mem Alloc
+        </button>
+      </div>
+    </div>
+    <div id="ribbon-panel-home-2" class="ribbon-group" data-label="Health" style="display:flex;">
+      <div class="ribbon-group-inner">
+        <button class="ribbon-btn" id="btn-healthz" onclick="toggleHealthzTimeout()">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M8 3.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zm0-1a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11z"/><path d="M7.5 7.793V5.5a.5.5 0 0 1 1 0v2.5l1.354 1.354a.5.5 0 0 1-.707.707L7.5 7.793z"/></svg>/healthz Timeout
+        </button>
+        <button class="ribbon-btn" onclick="clearFaults()">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M2.146 2.854a.5.5 0 1 1 .708-.708L8 7.293l5.146-5.147a.5.5 0 0 1 .708.708L8.707 8l5.147 5.146a.5.5 0 0 1-.708.708L8 8.707l-5.146 5.147a.5.5 0 0 1-.708-.708L7.293 8 2.146 2.854z"/></svg>Clear Faults
+        </button>
+      </div>
+    </div>
+    <div id="ribbon-panel-home-3" class="ribbon-group" data-label="Threshold" style="display:flex;">
+      <div class="ribbon-group-inner" style="flex-direction:column;align-items:flex-start;gap:2px;padding-top:2px;padding-bottom:16px;">
+        <label style="font-size:10px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.06em;">Block <span id="ribbon-threshold-val">50</span>ms</label>
+        <input type="range" id="ribbon-threshold-slider" min="1" max="500" value="50" style="width:140px;" oninput="syncThreshold(this.value,'ribbon')"/>
+      </div>
+    </div>
+
+    <!-- PROFILE -->
+    <div id="ribbon-panel-profile" class="ribbon-group" data-label="Flamegraph" style="display:none;">
+      <div class="ribbon-group-inner">
+        <button class="ribbon-btn active" id="btn-flame-async" onclick="setFlameMode('async')">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M8 16c3.314 0 6-2 6-5.5 0-1.5-.5-4-2.5-6 .25 1.5-1.25 2-1.25 2C11 4 9 .5 6 0c.357 2 .5 4-2 6-1.25 1-2 2.729-2 4.5C2 14 4.686 16 8 16z"/></svg>Async-Aware
+        </button>
+        <button class="ribbon-btn" id="btn-flame-diff" onclick="setFlameMode('diff')">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M8 4a.5.5 0 0 1 .5.5v3h3a.5.5 0 0 1 0 1h-3v3a.5.5 0 0 1-1 0v-3h-3a.5.5 0 0 1 0-1h3v-3A.5.5 0 0 1 8 4z"/></svg>Differential
+        </button>
+        <button class="ribbon-btn" id="btn-flame-threads" onclick="setFlameMode('threads')">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M6 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm-5 6s-1 0-1-1 1-4 6-4 6 3 6 4-1 1-1 1H1zM11 3.5a.5.5 0 0 1 .5-.5h4a.5.5 0 0 1 0 1h-4a.5.5 0 0 1-.5-.5zm.5 2.5a.5.5 0 0 0 0 1h4a.5.5 0 0 0 0-1h-4zm2 3a.5.5 0 0 0 0 1h2a.5.5 0 0 0 0-1h-2zm0 3a.5.5 0 0 0 0 1h2a.5.5 0 0 0 0-1h-2z"/></svg>OS Threads
+        </button>
+        <button class="ribbon-btn" onclick="resetFlameZoom()">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2v1z"/></svg>Reset Zoom
+        </button>
+      </div>
+    </div>
+
+    <!-- ANALYZE -->
+    <div id="ribbon-panel-analyze" class="ribbon-group" data-label="Inspector" style="display:none;">
+      <div class="ribbon-group-inner">
+        <button class="ribbon-btn" onclick="showPage('inspector')">Thread Inspector</button>
+        <button class="ribbon-btn" onclick="showPage('diff')">Differential</button>
+        <button class="ribbon-btn" onclick="showPage('blockers')">Blockers</button>
+        <button class="ribbon-btn" onclick="showPage('taskgraph')">Task Graph</button>
+      </div>
+    </div>
+
+    <!-- VIEW -->
+    <div id="ribbon-panel-view" class="ribbon-group" data-label="Display" style="display:none;">
+      <div class="ribbon-group-inner">
+        <button class="ribbon-btn" onclick="toggleSidebar()">Toggle Sidebar</button>
+        <button class="ribbon-btn" onclick="toggleTheme()">Dark / Light</button>
+        <button class="ribbon-btn" onclick="openCommandPalette()">Command Palette</button>
+      </div>
+    </div>
+  </div><!-- /ribbon -->
+
+  <!-- SIDEBAR -->
+  <aside id="sidebar" role="complementary" aria-label="Navigation sidebar">
+    <div class="sidebar-section-label">Target Process</div>
+    <div id="sidebar-target">
+      <select id="process-select" onchange="switchProcess(this.value)">
+        <option value="1234">PID 1234 – web_server.py</option>
+        <option value="5678">PID 5678 – worker.py</option>
+        <option value="9012">PID 9012 – scheduler.py</option>
+      </select>
+      <input type="text" id="attach-pid-input" placeholder="Enter PID to attach…"/>
+      <button onclick="attachProcess()">Attach</button>
+    </div>
+
+    <div class="sidebar-section-label">Pages</div>
+    <nav id="sidebar-nav" aria-label="Main navigation">
+      <a class="nav-item" data-page="overview"   data-tip="Overview"         href="#/overview"   onclick="navClick(event,'overview')"   role="menuitem" aria-current="page">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M0 0h7v7H0V0zm0 9h7v7H0V9zm9-9h7v7H9V0zm0 9h7v7H9V9z"/></svg><span class="nav-label">Overview</span>
+      </a>
+      <a class="nav-item" data-page="flamegraph" data-tip="Flamegraph"       href="#/flamegraph" onclick="navClick(event,'flamegraph')" role="menuitem">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 16c3.314 0 6-2 6-5.5 0-1.5-.5-4-2.5-6 .25 1.5-1.25 2-1.25 2C11 4 9 .5 6 0c.357 2 .5 4-2 6-1.25 1-2 2.729-2 4.5C2 14 4.686 16 8 16z"/></svg><span class="nav-label">Flamegraph</span>
+      </a>
+      <a class="nav-item" data-page="telemetry"  data-tip="Telemetry"        href="#/telemetry"  onclick="navClick(event,'telemetry')"  role="menuitem">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M15 12a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h1.172a3 3 0 0 0 2.12-.879l.83-.828A1 1 0 0 1 6.827 3h2.344a1 1 0 0 1 .707.293l.828.828A3 3 0 0 0 12.828 5H14a1 1 0 0 1 1 1v6z"/></svg><span class="nav-label">Telemetry</span>
+      </a>
+      <a class="nav-item" data-page="blockers"   data-tip="Blockers"         href="#/blockers"   onclick="navClick(event,'blockers')"   role="menuitem">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14zm0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16z"/><path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z"/></svg>
+        <span class="nav-label">Blockers</span><span class="nav-badge" id="blockers-badge">0</span>
+      </a>
+      <a class="nav-item" data-page="diff"       data-tip="Differential"     href="#/diff"       onclick="navClick(event,'diff')"       role="menuitem">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M14 1a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1h12zM2 0a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V2a2 2 0 0 0-2-2H2z"/><path d="M8 4a.5.5 0 0 1 .5.5v3h3a.5.5 0 0 1 0 1h-3v3a.5.5 0 0 1-1 0v-3h-3a.5.5 0 0 1 0-1h3v-3A.5.5 0 0 1 8 4z"/></svg>
+        <span class="nav-label">Differential</span>
+      </a>
+      <a class="nav-item" data-page="inspector"  data-tip="Thread Inspector"  href="#/inspector"  onclick="navClick(event,'inspector')"  role="menuitem">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M6 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm-5 6s-1 0-1-1 1-4 6-4 6 3 6 4-1 1-1 1H1zM11 3.5a.5.5 0 0 1 .5-.5h4a.5.5 0 0 1 0 1h-4a.5.5 0 0 1-.5-.5zm.5 2.5a.5.5 0 0 0 0 1h4a.5.5 0 0 0 0-1h-4z"/></svg>
+        <span class="nav-label">Thread Inspector</span>
+      </a>
+      <a class="nav-item" data-page="snapshots"  data-tip="Snapshots"         href="#/snapshots"  onclick="navClick(event,'snapshots')"  role="menuitem">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M10.5 8.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z"/><path d="M2 4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-1.172a2 2 0 0 1-1.414-.586l-.828-.828A2 2 0 0 0 9.172 2H6.828a2 2 0 0 0-1.414.586l-.828.828A2 2 0 0 1 3.172 4H2z"/></svg>
+        <span class="nav-label">Snapshots</span><span class="nav-badge" id="snapshots-badge">0</span>
+      </a>
+      <a class="nav-item" data-page="taskgraph"  data-tip="Task Graph"        href="#/taskgraph"  onclick="navClick(event,'taskgraph')"  role="menuitem">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><circle cx="3" cy="8" r="2"/><circle cx="13" cy="3" r="2"/><circle cx="13" cy="13" r="2"/><path d="M5 8h3M8 8l2-5M8 8l2 5" stroke="currentColor" stroke-width="1.2" fill="none"/></svg>
+        <span class="nav-label">Task Graph</span>
+      </a>
+      <a class="nav-item" data-page="gcstats"    data-tip="GC Stats"          href="#/gcstats"    onclick="navClick(event,'gcstats')"    role="menuitem">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0V6z"/><path fill-rule="evenodd" d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1v1z"/></svg>
+        <span class="nav-label">GC Stats</span>
+      </a>
+      <a class="nav-item" data-page="network"    data-tip="Network I/O"       href="#/network"    onclick="navClick(event,'network')"    role="menuitem">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M14 1a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1h12zM2 0a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V2a2 2 0 0 0-2-2H2z"/><path d="M8 4a.5.5 0 0 1 .5.5v3h3a.5.5 0 0 1 0 1h-3v3a.5.5 0 0 1-1 0v-3h-3a.5.5 0 0 1 0-1h3v-3A.5.5 0 0 1 8 4z"/></svg>
+        <span class="nav-label">Network I/O</span>
+      </a>
+      <div style="height:1px;background:rgba(255,255,255,.07);margin:6px 0;"></div>
+      <a class="nav-item" data-page="settings" data-tip="Settings" href="#/settings" onclick="navClick(event,'settings')" role="menuitem">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 4.754a3.246 3.246 0 1 0 0 6.492 3.246 3.246 0 0 0 0-6.492zM5.754 8a2.246 2.246 0 1 1 4.492 0 2.246 2.246 0 0 1-4.492 0z"/><path d="M9.796 1.343c-.527-1.79-3.065-1.79-3.592 0l-.094.319a.873.873 0 0 1-1.255.52l-.292-.16c-1.64-.892-3.433.902-2.54 2.541l.159.292a.873.873 0 0 1-.52 1.255l-.319.094c-1.79.527-1.79 3.065 0 3.592l.319.094a.873.873 0 0 1 .52 1.255l-.16.292c-.892 1.64.901 3.434 2.541 2.54l.292-.159a.873.873 0 0 1 1.255.52l.094.319c.527 1.79 3.065 1.79 3.592 0l.094-.319a.873.873 0 0 1 1.255-.52l.292.16c1.64.893 3.434-.902 2.54-2.541l-.159-.292a.873.873 0 0 1 .52-1.255l.319-.094c1.79-.527 1.79-3.065 0-3.592l-.319-.094a.873.873 0 0 1-.52-1.255l.16-.292c.893-1.64-.902-3.433-2.541-2.54l-.292.159a.873.873 0 0 1-1.255-.52l-.094-.319z"/></svg>
+        <span class="nav-label">Settings</span>
+      </a>
+      <a class="nav-item" data-page="help" data-tip="Help" href="#/help" onclick="navClick(event,'help')" role="menuitem">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M5.255 5.786a.237.237 0 0 0 .241.247h.825c.138 0 .248-.113.266-.25.09-.656.54-1.134 1.342-1.134.686 0 1.314.343 1.314 1.168 0 .635-.374.927-.965 1.371-.673.489-1.206 1.06-1.168 1.987l.003.217a.25.25 0 0 0 .25.246h.811a.25.25 0 0 0 .25-.25v-.105c0-.718.273-.927 1.01-1.486.609-.463 1.244-.977 1.244-2.056 0-1.511-1.276-2.241-2.673-2.241-1.267 0-2.655.59-2.75 2.286zm1.557 5.763c0 .533.425.927 1.01.927.609 0 1.028-.394 1.028-.927 0-.552-.42-.94-1.029-.94-.584 0-1.009.388-1.009.94z"/></svg>
+        <span class="nav-label">Help</span>
+      </a>
+    </nav>
+
+    <div id="sidebar-status">
+      <div class="status-row">
+        <span class="ws-dot" id="ws-status-dot"></span>
+        <span id="ws-status-label">WS Live</span>
+      </div>
+      <div style="display:flex;gap:6px;margin-bottom:6px;">
+        <button class="btn btn-secondary btn-sm" style="flex:1;font-size:11px;" onclick="togglePause()" id="pause-btn">⏸ Pause</button>
+        <button class="btn btn-secondary btn-sm" style="flex:1;font-size:11px;" onclick="toggleAutoDump()" id="auto-dump-btn">Auto-Dump</button>
+      </div>
+      <div class="sidebar-toggle-row">
+        <span style="font-size:11px;">Async-Aware</span>
+        <label class="toggle-switch"><input type="checkbox" id="async-aware-toggle" checked onchange="toggleAsyncAware(this.checked)"/><span class="toggle-track"></span></label>
+      </div>
+      <div class="sidebar-label-sm">Python 3.15 · PEP 799/831</div>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <main id="main" role="main">
+
+    <!-- ==================== OVERVIEW ==================== -->
+    <div id="page-overview" class="page active">
+      <div class="page-inner">
+        <div class="page-header">
+          <div class="page-breadcrumb"><a href="#/overview">TachyonPulse</a> / Overview</div>
+          <div class="page-title-row">
+            <h1 class="page-title">Overview</h1>
+            <span class="cli-chip">python -m tachyonpulse attach --pid 1234</span>
+          </div>
+        </div>
+        <div class="kpi-grid" id="kpi-grid">
+          <div class="kpi-card green"><div class="kpi-value" id="kpi-cpu">0%</div><div class="kpi-label">CPU Usage</div><div class="kpi-trend flat" id="kpi-cpu-trend">→ stable</div></div>
+          <div class="kpi-card amber"><div class="kpi-value" id="kpi-p99">0ms</div><div class="kpi-label">p99 Latency</div><div class="kpi-trend flat" id="kpi-p99-trend">→</div></div>
+          <div class="kpi-card blue"><div class="kpi-value" id="kpi-tasks">0</div><div class="kpi-label">Active Tasks</div><div class="kpi-trend flat"></div></div>
+          <div class="kpi-card red"><div class="kpi-value" id="kpi-blockers">0</div><div class="kpi-label">Active Blockers</div><div class="kpi-trend flat" id="kpi-block-trend">→</div></div>
+          <div class="kpi-card blue"><div class="kpi-value" id="kpi-threads">0</div><div class="kpi-label">Threads</div><div class="kpi-trend flat"></div></div>
+          <div class="kpi-card green"><div class="kpi-value" id="kpi-mem">0 MB</div><div class="kpi-label">RSS Memory</div><div class="kpi-trend flat" id="kpi-mem-trend">→</div></div>
+          <div class="kpi-card amber"><div class="kpi-value" id="kpi-gc">0</div><div class="kpi-label">GC Collections</div><div class="kpi-trend flat"></div></div>
+          <div class="kpi-card blue"><div class="kpi-value" id="kpi-net-kb">0 KB/s</div><div class="kpi-label">Net Throughput</div><div class="kpi-trend flat"></div></div>
+        </div>
+        <div class="grid-2 mb-6">
+          <div class="card">
+            <div class="card-header"><span class="card-title">CPU & Loop Lag</span><span class="badge badge-info">Live</span></div>
+            <div class="card-body" style="padding-top:8px;"><div class="chart-wrap"><svg id="cpu-chart" style="width:100%;height:160px;"></svg><div class="chart-tooltip" id="cpu-tooltip"></div></div></div>
+          </div>
+          <div class="card">
+            <div class="card-header"><span class="card-title">p99 / p50 Latency</span></div>
+            <div class="card-body" style="padding-top:8px;"><div class="chart-wrap"><svg id="lat-chart" style="width:100%;height:160px;"></svg><div class="chart-tooltip" id="lat-tooltip"></div></div></div>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header"><span class="card-title">Block Threshold</span></div>
+            <div class="card-body">
+              <div class="flex-row mb-4"><label for="block-threshold-slider" style="font-size:12px;color:var(--text-muted);min-width:120px;">Threshold: <strong id="threshold-display">50</strong> ms</label><input type="range" id="block-threshold-slider" min="1" max="500" value="50" style="flex:1;" oninput="syncThreshold(this.value,'main')"/></div>
+              <p class="text-muted">Events exceeding this duration are flagged as blockers.</p>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-header"><span class="card-title">Injected Faults</span><button class="btn btn-subtle btn-sm" onclick="clearFaults()">Clear All</button></div>
+            <div class="card-body" id="fault-status-overview"><div class="empty-state" style="padding:20px 0;"><p>No faults injected</p></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== FLAMEGRAPH ==================== -->
+    <div id="page-flamegraph" class="page">
+      <div class="page-inner">
+        <div class="page-header">
+          <div class="page-breadcrumb"><a href="#/overview">TachyonPulse</a> / Flamegraph</div>
+          <div class="page-title-row"><h1 class="page-title">Flamegraph</h1><div class="flex-row"><span class="badge badge-info" id="flame-mode-badge">Async-Aware</span><button class="btn btn-secondary btn-sm" onclick="resetFlameZoom()">Reset Zoom</button></div></div>
+        </div>
+        <div class="dark-panel mb-4">
+          <div class="dark-panel-header">
+            Call Stack Flamegraph
+            <div class="flex-row">
+              <input type="text" id="flamegraph-search" class="form-input" placeholder="Search frame…" style="background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.15);color:#fff;width:200px;height:28px;" oninput="flameSearch(this.value)"/>
+              <button class="btn btn-subtle btn-sm" style="color:rgba(255,255,255,.7);" onclick="resetFlameZoom()">Reset</button>
+            </div>
+          </div>
+          <div id="flamegraph-container"></div>
+        </div>
+        <div class="card mb-4">
+          <div class="card-header"><span class="card-title">Legend</span></div>
+          <div class="card-body"><div class="flex-row flex-wrap">
+            <span class="badge" style="background:#c0392b;color:#fff;">Blocker</span>
+            <span class="badge" style="background:#2980b9;color:#fff;">Async</span>
+            <span class="badge" style="background:#27ae60;color:#fff;">Python</span>
+            <span class="badge" style="background:#8e44ad;color:#fff;">C Extension</span>
+            <span class="badge" style="background:#e67e22;color:#fff;">Kernel</span>
+            <span class="badge" style="background:#2c3e50;color:#fff;">Root</span>
+          </div></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><span class="card-title">Traceback</span><button class="btn btn-secondary btn-sm" onclick="copyTraceback()">Copy</button></div>
+          <div class="card-body" style="padding:0;"><pre id="traceback-output">Click a frame in the flamegraph to see the traceback here.</pre></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== TELEMETRY ==================== -->
+    <div id="page-telemetry" class="page">
+      <div class="page-inner">
+        <div class="page-header">
+          <div class="page-breadcrumb"><a href="#/overview">TachyonPulse</a> / Telemetry</div>
+          <div class="page-title-row"><h1 class="page-title">Telemetry</h1>
+            <div class="flex-row">
+              <span class="badge badge-info">2s tick</span>
+              <select class="form-select" id="telem-chart-type" onchange="renderCharts()">
+                <option value="line">Line Charts</option>
+                <option value="histogram">Latency Histogram</option>
+                <option value="heatmap">Latency Heatmap</option>
+                <option value="scatter">CPU vs p99 Scatter</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="grid-2 mb-6" id="telem-line-wrap">
+          <div class="card"><div class="card-header"><span class="card-title">CPU History</span></div><div class="card-body" style="padding-top:8px;"><div class="chart-wrap"><svg id="telem-cpu-chart" style="width:100%;height:200px;"></svg></div></div></div>
+          <div class="card"><div class="card-header"><span class="card-title">Memory (RSS)</span></div><div class="card-body" style="padding-top:8px;"><div class="chart-wrap"><svg id="telem-mem-chart" style="width:100%;height:200px;"></svg></div></div></div>
+        </div>
+        <div class="grid-2 mb-6" id="telem-line-wrap2">
+          <div class="card"><div class="card-header"><span class="card-title">Latency Percentiles</span></div><div class="card-body" style="padding-top:8px;"><div class="chart-wrap"><svg id="telem-lat-chart" style="width:100%;height:200px;"></svg><div class="chart-tooltip" id="telem-lat-tooltip"></div></div></div></div>
+          <div class="card"><div class="card-header"><span class="card-title">Loop Lag</span></div><div class="card-body" style="padding-top:8px;"><div class="chart-wrap"><svg id="telem-lag-chart" style="width:100%;height:200px;"></svg></div></div></div>
+        </div>
+        <!-- Histogram -->
+        <div class="card mb-4" id="telem-histogram-wrap" style="display:none;">
+          <div class="card-header"><span class="card-title">Latency Histogram (p99 distribution)</span></div>
+          <div class="card-body histogram-wrap" style="padding-top:8px;"><svg id="histogram-chart" style="width:100%;height:260px;"></svg></div>
+        </div>
+        <!-- Heatmap -->
+        <div class="card mb-4" id="telem-heatmap-wrap" style="display:none;">
+          <div class="card-header"><span class="card-title">Latency Heatmap (time × latency bucket)</span></div>
+          <div class="card-body" id="heatmap-wrap" style="padding-top:8px;"><svg id="heatmap-chart" style="width:100%;height:260px;"></svg></div>
+        </div>
+        <!-- Scatter -->
+        <div class="card mb-4" id="telem-scatter-wrap" style="display:none;">
+          <div class="card-header"><span class="card-title">CPU vs p99 Scatter</span></div>
+          <div class="card-body scatter-wrap" style="padding-top:8px;"><svg id="scatter-chart" style="width:100%;height:260px;"></svg></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== BLOCKERS ==================== -->
+    <div id="page-blockers" class="page">
+      <div class="page-inner">
+        <div class="page-header">
+          <div class="page-breadcrumb"><a href="#/overview">TachyonPulse</a> / Blockers</div>
+          <div class="page-title-row"><h1 class="page-title">Blockers</h1>
+            <div class="flex-row">
+              <span id="blocker-count-badge" class="badge badge-danger">0 active</span>
+              <label for="blockers-threshold" style="font-size:12px;color:var(--text-muted);">Threshold:</label>
+              <input type="range" id="blockers-threshold" min="1" max="500" value="50" style="width:100px;" oninput="syncThreshold(this.value,'blockers')"/>
+              <span id="blockers-threshold-val">50</span><span class="text-muted">ms</span>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header"><span class="card-title">Active Blocking Events</span><button class="btn btn-subtle btn-sm" onclick="renderBlockers()">Refresh</button></div>
+          <div class="table-wrap"><table id="blocker-table"><thead><tr><th>Function</th><th>Type</th><th>Duration</th><th>Thread</th><th>Time</th><th>Action</th></tr></thead><tbody id="blocker-tbody"></tbody></table></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== DIFFERENTIAL ==================== -->
+    <div id="page-diff" class="page">
+      <div class="page-inner">
+        <div class="page-header">
+          <div class="page-breadcrumb"><a href="#/overview">TachyonPulse</a> / Differential</div>
+          <div class="page-title-row"><h1 class="page-title">Differential Analysis</h1>
+            <div class="flex-row">
+              <select id="diff-baseline" class="form-select"><option>Snapshot A (baseline)</option><option>Snapshot B</option></select>
+              <span class="text-muted">vs</span>
+              <select id="diff-compare" class="form-select"><option>Snapshot B</option><option>Snapshot A (baseline)</option></select>
+              <button class="btn btn-primary btn-sm" onclick="renderDiffTable()">Compare</button>
+            </div>
+          </div>
+        </div>
+        <div class="card"><div class="card-header"><span class="card-title">Function-Level Diff</span></div><div class="table-wrap"><table id="diff-table"><thead><tr><th>Function</th><th>Module</th><th>Baseline %</th><th>Compare %</th><th>Delta</th><th>Trend</th></tr></thead><tbody id="diff-tbody"></tbody></table></div></div>
+      </div>
+    </div>
+
+    <!-- ==================== INSPECTOR ==================== -->
+    <div id="page-inspector" class="page">
+      <div class="page-inner">
+        <div class="page-header">
+          <div class="page-breadcrumb"><a href="#/overview">TachyonPulse</a> / Thread Inspector</div>
+          <div class="page-title-row"><h1 class="page-title">Thread Inspector</h1>
+            <select id="inspector-thread-select" class="form-select" onchange="loadInspectorThread(this.value)">
+              <option>MainThread (id=140…)</option><option>AsyncioThread (id=141…)</option><option>Worker-1 (id=142…)</option>
+            </select>
+          </div>
+        </div>
+        <div class="tab-bar" id="inspector-tab-bar">
+          <button class="tab-btn active" onclick="switchInspectorTab('stack',this)">Stack Trace</button>
+          <button class="tab-btn" onclick="switchInspectorTab('locals',this)">Local Vars</button>
+          <button class="tab-btn" onclick="switchInspectorTab('awaited',this)">Awaited Tasks</button>
+          <button class="tab-btn" onclick="switchInspectorTab('locks',this)">Locks</button>
+        </div>
+        <div id="inspector-pane-stack" class="inspector-pane active">
+          <div class="dark-panel"><div class="dark-panel-header">Stack Trace<button class="btn btn-subtle btn-sm" style="color:rgba(255,255,255,.7);" onclick="copyTraceback()">Copy</button></div>
+          <pre id="inspector-stack-output" style="padding:14px;color:#a9b7d4;font-family:'JetBrains Mono',monospace;font-size:12px;overflow-x:auto;white-space:pre;">  File "web_server.py", line 42, in handle_request
+    result = await db.query(sql)
+  File "db.py", line 118, in query
+    rows = await self._conn.execute(sql)
+  File "asyncpg/connection.py", line 311, in execute
+    return await self._do_execute(query)</pre></div>
+        </div>
+        <div id="inspector-pane-locals" class="inspector-pane">
+          <div class="card"><div class="card-header"><span class="card-title">Local Variables</span></div>
+          <div class="table-wrap"><table><thead><tr><th>Name</th><th>Type</th><th>Value</th></tr></thead>
+          <tbody id="inspector-locals-tbody">
+            <tr><td class="mono">sql</td><td><span class="badge badge-info">str</span></td><td class="mono">"SELECT * FROM users WHERE id=?"</td></tr>
+            <tr><td class="mono">self</td><td><span class="badge badge-muted">DBClient</span></td><td class="mono">&lt;DBClient object at 0x7f…&gt;</td></tr>
+            <tr><td class="mono">result</td><td><span class="badge badge-warning">None</span></td><td class="mono">None</td></tr>
+          </tbody></table></div></div>
+        </div>
+        <div id="inspector-pane-awaited" class="inspector-pane">
+          <div class="card"><div class="card-header"><span class="card-title">Awaited Tasks</span></div>
+          <div class="table-wrap"><table><thead><tr><th>Task Name</th><th>State</th><th>Waiting On</th></tr></thead><tbody>
+            <tr><td class="mono">handle_request</td><td><span class="badge badge-warning">awaiting</span></td><td class="mono">db.query</td></tr>
+            <tr><td class="mono">heartbeat</td><td><span class="badge badge-success">running</span></td><td>—</td></tr>
+          </tbody></table></div></div>
+        </div>
+        <div id="inspector-pane-locks" class="inspector-pane">
+          <div class="card"><div class="card-header"><span class="card-title">Held Locks</span></div>
+          <div class="table-wrap"><table><thead><tr><th>Lock</th><th>Owner</th><th>Waiters</th></tr></thead><tbody>
+            <tr><td class="mono">asyncio.Lock@0x7f…</td><td class="mono">MainThread</td><td>2</td></tr>
+          </tbody></table></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== SNAPSHOTS ==================== -->
+    <div id="page-snapshots" class="page">
+      <div class="page-inner">
+        <div class="page-header">
+          <div class="page-breadcrumb"><a href="#/overview">TachyonPulse</a> / Snapshots</div>
+          <div class="page-title-row"><h1 class="page-title">Snapshots</h1>
+            <div class="flex-row">
+              <button class="btn btn-primary" onclick="captureSnapshot()"><svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor"><path d="M10.5 8.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z"/><path d="M2 4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-1.172a2 2 0 0 1-1.414-.586l-.828-.828A2 2 0 0 0 9.172 2H6.828a2 2 0 0 0-1.414.586l-.828.828A2 2 0 0 1 3.172 4H2z"/></svg>Capture Now</button>
+              <label class="flex-row" style="font-size:12px;gap:6px;cursor:pointer;"><input type="checkbox" id="auto-dump-check" onchange="toggleAutoDump()"/> Auto-Dump on blocker</label>
+            </div>
+          </div>
+        </div>
+        <div id="snapshot-list">
+          <div class="empty-state" id="snapshot-empty"><svg width="40" height="40" viewBox="0 0 16 16" fill="currentColor"><path d="M10.5 8.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z"/><path d="M2 4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-1.172a2 2 0 0 1-1.414-.586l-.828-.828A2 2 0 0 0 9.172 2H6.828a2 2 0 0 0-1.414.586l-.828.828A2 2 0 0 1 3.172 4H2z"/></svg><p>No snapshots yet. Click <strong>Capture Now</strong> or enable Auto-Dump.</p></div>
+          <div id="snapshot-items"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== ASYNC TASK GRAPH ==================== -->
+    <div id="page-taskgraph" class="page">
+      <div class="page-inner">
+        <div class="page-header">
+          <div class="page-breadcrumb"><a href="#/overview">TachyonPulse</a> / Task Graph</div>
+          <div class="page-title-row"><h1 class="page-title">Async Task Graph</h1>
+            <div class="flex-row">
+              <span class="badge badge-info" id="task-count-badge">0 tasks</span>
+              <button class="btn btn-secondary btn-sm" onclick="renderTaskGraph()">Refresh</button>
+            </div>
+          </div>
+        </div>
+        <div class="dark-panel mb-4" style="position:relative;">
+          <div class="dark-panel-header">
+            Task Dependency Graph
+            <div class="flex-row">
+              <span style="font-size:11px;color:rgba(255,255,255,.5);">Dashed edge = awaiting · Solid = spawned</span>
+            </div>
+          </div>
+          <div style="position:relative;">
+            <svg id="task-graph-svg" style="height:380px;"></svg>
+            <div class="task-tooltip" id="task-tooltip"></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header"><span class="card-title">Task List</span></div>
+          <div class="table-wrap"><table><thead><tr><th>Task Name</th><th>State</th><th>Awaiting</th><th>Duration</th><th>TID</th></tr></thead><tbody id="task-list-tbody"></tbody></table></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== GC STATS ==================== -->
+    <div id="page-gcstats" class="page">
+      <div class="page-inner">
+        <div class="page-header">
+          <div class="page-breadcrumb"><a href="#/overview">TachyonPulse</a> / GC Stats</div>
+          <div class="page-title-row"><h1 class="page-title">Garbage Collector Statistics</h1><span class="badge badge-info">Live</span></div>
+        </div>
+        <div class="kpi-grid" style="margin-bottom:20px;">
+          <div class="kpi-card amber"><div class="kpi-value" id="gc-kpi-collections">0</div><div class="kpi-label">Total Collections</div></div>
+          <div class="kpi-card red"><div class="kpi-value" id="gc-kpi-pause">0ms</div><div class="kpi-label">Last Pause</div></div>
+          <div class="kpi-card blue"><div class="kpi-value" id="gc-kpi-objects">0</div><div class="kpi-label">Tracked Objects</div></div>
+          <div class="kpi-card green"><div class="kpi-value" id="gc-kpi-freed">0</div><div class="kpi-label">Freed / Cycle</div></div>
+        </div>
+        <div class="grid-2 mb-4">
+          <div class="card">
+            <div class="card-header"><span class="card-title">Generation Counts</span></div>
+            <div class="card-body" id="gc-gen-bars">
+              <div class="gc-bar-wrap"><span style="width:60px;font-size:12px;color:var(--text-muted);">Gen 0</span><div class="gc-bar-bg"><div class="gc-bar-fill" id="gc-bar-0" style="background:var(--accent);width:60%;"></div></div><span id="gc-val-0" style="font-size:12px;min-width:40px;text-align:right;">600</span></div>
+              <div class="gc-bar-wrap"><span style="width:60px;font-size:12px;color:var(--text-muted);">Gen 1</span><div class="gc-bar-bg"><div class="gc-bar-fill" id="gc-bar-1" style="background:var(--warning);width:30%;"></div></div><span id="gc-val-1" style="font-size:12px;min-width:40px;text-align:right;">300</span></div>
+              <div class="gc-bar-wrap"><span style="width:60px;font-size:12px;color:var(--text-muted);">Gen 2</span><div class="gc-bar-bg"><div class="gc-bar-fill" id="gc-bar-2" style="background:var(--danger);width:10%;"></div></div><span id="gc-val-2" style="font-size:12px;min-width:40px;text-align:right;">100</span></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-header"><span class="card-title">GC Pause Timeline</span></div>
+            <div class="card-body" style="padding-top:8px;"><div class="chart-wrap"><svg id="gc-pause-chart" style="width:100%;height:160px;"></svg></div></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header"><span class="card-title">Collection Events</span></div>
+          <div class="table-wrap"><table><thead><tr><th>Time</th><th>Generation</th><th>Pause (ms)</th><th>Collected</th><th>Uncollectable</th></tr></thead><tbody id="gc-event-tbody"></tbody></table></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== NETWORK I/O ==================== -->
+    <div id="page-network" class="page">
+      <div class="page-inner">
+        <div class="page-header">
+          <div class="page-breadcrumb"><a href="#/overview">TachyonPulse</a> / Network I/O</div>
+          <div class="page-title-row"><h1 class="page-title">Network I/O</h1><span class="badge badge-info">Live</span></div>
+        </div>
+        <div class="kpi-grid" style="margin-bottom:20px;">
+          <div class="kpi-card blue"><div class="kpi-value" id="net-kpi-sent">0 KB/s</div><div class="kpi-label">Bytes Sent</div></div>
+          <div class="kpi-card green"><div class="kpi-value" id="net-kpi-recv">0 KB/s</div><div class="kpi-label">Bytes Received</div></div>
+          <div class="kpi-card amber"><div class="kpi-value" id="net-kpi-conns">0</div><div class="kpi-label">Open Connections</div></div>
+          <div class="kpi-card red"><div class="kpi-value" id="net-kpi-errors">0</div><div class="kpi-label">Socket Errors</div></div>
+        </div>
+        <div class="grid-2 mb-4">
+          <div class="card">
+            <div class="card-header"><span class="card-title">Throughput (KB/s)</span></div>
+            <div class="card-body" style="padding-top:8px;"><div class="chart-wrap"><svg id="net-throughput-chart" style="width:100%;height:180px;"></svg><div class="chart-tooltip" id="net-tooltip"></div></div></div>
+          </div>
+          <div class="card">
+            <div class="card-header"><span class="card-title">Connection States</span></div>
+            <div class="card-body" id="conn-state-body">
+              <div class="gc-bar-wrap"><span class="conn-state-dot established"></span><span style="flex:1;font-size:12px;">ESTABLISHED</span><div class="gc-bar-bg" style="flex:3;"><div class="gc-bar-fill" id="conn-bar-est" style="background:var(--success);width:70%;"></div></div><span id="conn-val-est" style="font-size:12px;min-width:30px;text-align:right;">14</span></div>
+              <div class="gc-bar-wrap" style="margin-top:8px;"><span class="conn-state-dot time-wait"></span><span style="flex:1;font-size:12px;">TIME_WAIT</span><div class="gc-bar-bg" style="flex:3;"><div class="gc-bar-fill" id="conn-bar-tw" style="background:var(--warning);width:20%;"></div></div><span id="conn-val-tw" style="font-size:12px;min-width:30px;text-align:right;">4</span></div>
+              <div class="gc-bar-wrap" style="margin-top:8px;"><span class="conn-state-dot close-wait"></span><span style="flex:1;font-size:12px;">CLOSE_WAIT</span><div class="gc-bar-bg" style="flex:3;"><div class="gc-bar-fill" id="conn-bar-cw" style="background:var(--danger);width:5%;"></div></div><span id="conn-val-cw" style="font-size:12px;min-width:30px;text-align:right;">1</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header"><span class="card-title">Active Connections</span></div>
+          <div class="table-wrap"><table><thead><tr><th>Local Address</th><th>Remote Address</th><th>State</th><th>Sent</th><th>Recv</th><th>PID</th></tr></thead><tbody id="conn-tbody"></tbody></table></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== SETTINGS ==================== -->
+    <div id="page-settings" class="page">
+      <div class="page-inner">
+        <div class="page-header"><div class="page-breadcrumb"><a href="#/overview">TachyonPulse</a> / Settings</div><div class="page-title-row"><h1 class="page-title">Settings</h1></div></div>
+        <div class="card">
+          <div class="card-body">
+            <div class="settings-section">
+              <h3>Appearance</h3>
+              <div class="settings-row"><span>Theme</span><div class="flex-row"><button class="btn btn-secondary btn-sm" onclick="setTheme('light')">☀ Light</button><button class="btn btn-secondary btn-sm" onclick="setTheme('dark')">🌙 Dark</button></div></div>
+            </div>
+            <div class="settings-section">
+              <h3>WebSocket</h3>
+              <div class="settings-row"><span>WebSocket URL</span><input type="text" class="form-input" id="ws-url-input" value="ws://localhost:7777/tachyon" style="width:280px;"/></div>
+              <div class="settings-row"><span>Auto-reconnect</span><label class="toggle-switch"><input type="checkbox" id="ws-auto-reconnect" checked/><span class="toggle-track" style="background:rgba(0,0,0,.2);"></span></label></div>
+              <div class="settings-row"><span>Connection</span><div class="flex-row"><button class="btn btn-primary btn-sm" onclick="connectWebSocket()">Connect</button><button class="btn btn-secondary btn-sm" onclick="disconnectWebSocket()">Disconnect</button></div></div>
+            </div>
+            <div class="settings-section">
+              <h3>Profiler</h3>
+              <div class="settings-row"><span>Refresh interval</span><select class="form-select" id="refresh-interval-select" onchange="setRefreshInterval(this.value)"><option value="1000">1 s</option><option value="2000" selected>2 s</option><option value="5000">5 s</option><option value="10000">10 s</option></select></div>
+              <div class="settings-row"><span>Default block threshold (ms)</span><input type="number" class="form-input" id="settings-threshold" value="50" min="1" max="500" style="width:80px;" onchange="syncThreshold(this.value,'settings')"/></div>
+              <div class="settings-row"><span>Async-Aware mode</span><label class="toggle-switch"><input type="checkbox" id="settings-async-aware" checked onchange="toggleAsyncAware(this.checked)"/><span class="toggle-track" style="background:rgba(0,0,0,.2);"></span></label></div>
+            </div>
+            <div class="settings-section">
+              <h3>Notifications</h3>
+              <div class="settings-row"><span>Toast on blocker detected</span><label class="toggle-switch"><input type="checkbox" id="notif-blockers" checked/><span class="toggle-track" style="background:rgba(0,0,0,.2);"></span></label></div>
+              <div class="settings-row"><span>Toast on GC pause &gt; 20ms</span><label class="toggle-switch"><input type="checkbox" id="notif-gc" checked/><span class="toggle-track" style="background:rgba(0,0,0,.2);"></span></label></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== HELP ==================== -->
+    <div id="page-help" class="page">
+      <div class="page-inner">
+        <div class="page-header"><div class="page-breadcrumb"><a href="#/overview">TachyonPulse</a> / Help</div><div class="page-title-row"><h1 class="page-title">Help & Keyboard Shortcuts</h1></div></div>
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header"><span class="card-title">Keyboard Shortcuts</span></div>
+            <div class="card-body">
+              <div class="settings-row"><span>Focus search</span><kbd class="kbd">/</kbd></div>
+              <div class="settings-row"><span>Command palette</span><kbd class="kbd">Ctrl+K</kbd></div>
+              <div class="settings-row"><span>Toggle sidebar</span><kbd class="kbd">[</kbd></div>
+              <div class="settings-row"><span>Overview</span><kbd class="kbd">Alt+1</kbd></div>
+              <div class="settings-row"><span>Flamegraph</span><kbd class="kbd">Alt+2</kbd></div>
+              <div class="settings-row"><span>Telemetry</span><kbd class="kbd">Alt+3</kbd></div>
+              <div class="settings-row"><span>Blockers</span><kbd class="kbd">Alt+4</kbd></div>
+              <div class="settings-row"><span>Differential</span><kbd class="kbd">Alt+5</kbd></div>
+              <div class="settings-row"><span>Thread Inspector</span><kbd class="kbd">Alt+6</kbd></div>
+              <div class="settings-row"><span>Snapshots</span><kbd class="kbd">Alt+7</kbd></div>
+              <div class="settings-row"><span>Task Graph</span><kbd class="kbd">Alt+8</kbd></div>
+              <div class="settings-row"><span>GC Stats</span><kbd class="kbd">Alt+9</kbd></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-header"><span class="card-title">About TachyonPulse</span></div>
+            <div class="card-body">
+              <p style="line-height:1.6;font-size:13px;color:var(--text-muted);">TachyonPulse is a Python 3.15 async and thread profiler leveraging PEP 799 (zero-pause frame pointers) and PEP 831 (async-aware tracing). It profiles running processes without code modification.</p>
+              <div style="margin-top:16px;">
+                <div class="settings-row"><span>Version</span><span class="badge badge-info">2.0.0</span></div>
+                <div class="settings-row"><span>Python</span><span class="badge badge-muted">3.15+</span></div>
+                <div class="settings-row"><span>PEPs</span><span>799, 831</span></div>
+                <div class="settings-row"><span>New in v2</span><span class="badge badge-success">WS · GC · Net · TaskGraph · Palette</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <footer id="app-footer" role="contentinfo">
+      <span>TachyonPulse · Python 3.15 · PEP 799/831</span>
+      <span id="footer-status">● Connected · PID <span id="footer-pid">1234</span></span>
+    </footer>
+  </main>
+</div><!-- /app -->
+
+<script>
+/* ============================================================
+   TACHYONPULSE v2 – FULL JS ENGINE
+   ============================================================ */
+
+// ---- Page map -----------------------------------------------
+const PAGE_MAP = {
+  overview:'overview', flamegraph:'flamegraph', telemetry:'telemetry',
+  blockers:'blockers', diff:'diff', inspector:'inspector', snapshots:'snapshots',
+  taskgraph:'taskgraph', gcstats:'gcstats', network:'network',
+  settings:'settings', help:'help'
+};
+const PAGE_ORDER = ['overview','flamegraph','telemetry','blockers','diff','inspector','snapshots','taskgraph','gcstats'];
+
+// ---- State --------------------------------------------------
+let currentPage      = 'overview';
+let isPaused         = false;
+let isAsyncAware     = true;
+let autoDump         = false;
+let flameMode        = 'async';
+let flameGraph       = null;
+let tickInterval     = null;
+let refreshMs        = 2000;
+let blockThreshold   = 50;
+let snapshots        = [];
+let blockerData      = [];
+let faults           = {};
+let sidebarCollapsed = false;
+let wsConn           = null;      // WebSocket instance
+let wsConnected      = false;
+let wsReconnectTimer = null;
+
+// Telemetry ring buffers
+const RING = 60;
+let tCpu=[],tMem=[],tP99=[],tP50=[],tLag=[],tTime=[];
+// Network ring buffers
+let tNetSent=[],tNetRecv=[];
+// GC ring buffers
+let tGcPause=[];
+let gcTotalCollections=0, gcTrackedObjects=0, gcFreedLast=0;
+let gcGen=[600,300,100];
+let gcEvents=[];
+// Network state
+let netConns=0, netErrors=0, netSentKb=0, netRecvKb=0;
+let connList=[];
+
+/* ============================================================
+   NAVIGATION
+   ============================================================ */
+function showPage(id) {
+  if (!PAGE_MAP[id]) return;
+  currentPage = id;
+  const hash = '#/' + id;
+  if (location.hash !== hash) history.pushState(null, '', hash);
+
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  const pg = document.getElementById('page-' + id);
+  if (pg) pg.classList.add('active');
+
+  document.querySelectorAll('.nav-item').forEach(el => {
+    el.dataset.page === id ? el.setAttribute('aria-current','page') : el.removeAttribute('aria-current');
+  });
+
+  // Page-specific side effects
+  if (id === 'overview' || id === 'telemetry') requestAnimationFrame(() => renderCharts());
+  if (id === 'flamegraph')  requestAnimationFrame(() => updateFlamegraph());
+  if (id === 'blockers')    renderBlockers();
+  if (id === 'diff')        renderDiffTable();
+  if (id === 'taskgraph')   renderTaskGraph();
+  if (id === 'gcstats')     renderGcCharts();
+  if (id === 'network')     renderNetCharts();
+  if (window.innerWidth < 900) closeSidebar();
+}
+
+function navClick(e, pageId) { e.preventDefault(); showPage(pageId); }
+
+window.addEventListener('hashchange', () => {
+  const h = location.hash.replace('#/','').split('?')[0];
+  if (PAGE_MAP[h]) showPage(h);
+});
+
+(function initRoute() {
+  const h = location.hash.replace('#/','').split('?')[0];
+  PAGE_MAP[h] ? showPage(h) : (showPage('overview'), history.replaceState(null,'','#/overview'));
+})();
+
+/* ============================================================
+   SIDEBAR
+   ============================================================ */
+function toggleSidebar() {
+  if (window.innerWidth < 900) {
+    const sb = document.getElementById('sidebar'), ov = document.getElementById('sidebar-overlay');
+    sb.classList.contains('open') ? closeSidebar() : (sb.classList.add('open'), ov.classList.add('show'));
+  } else {
+    sidebarCollapsed = !sidebarCollapsed;
+    document.getElementById('app').classList.toggle('sidebar-collapsed', sidebarCollapsed);
+    localStorage.setItem('tp_sidebar', sidebarCollapsed ? '1' : '0');
+  }
+}
+function closeSidebar() {
+  document.getElementById('sidebar').classList.remove('open');
+  document.getElementById('sidebar-overlay').classList.remove('show');
+}
+(function restoreSidebar() {
+  if (localStorage.getItem('tp_sidebar') === '1') {
+    sidebarCollapsed = true;
+    document.getElementById('app').classList.add('sidebar-collapsed');
+  }
+})();
+
+/* ============================================================
+   RIBBON TABS
+   ============================================================ */
+function switchRibbonTab(tab, btn) {
+  document.querySelectorAll('.ribbon-tab').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  ['ribbon-panel-home','ribbon-panel-home-2','ribbon-panel-home-3'].forEach(id => {
+    const el = document.getElementById(id); if (el) el.style.display = (tab==='home') ? 'flex' : 'none';
+  });
+  ['profile','analyze','view'].forEach(t => {
+    const el = document.getElementById('ribbon-panel-'+t); if (el) el.style.display = (tab===t) ? 'flex' : 'none';
+  });
+  if (tab === 'profile') showPage('flamegraph');
+  if (tab === 'analyze') showPage('blockers');
+}
+
+/* ============================================================
+   THEME
+   ============================================================ */
+function setTheme(mode) {
+  document.documentElement.setAttribute('data-theme', mode);
+  localStorage.setItem('tp_theme', mode);
+  document.getElementById('theme-icon-sun').style.display  = mode === 'dark' ? 'none' : '';
+  document.getElementById('theme-icon-moon').style.display = mode === 'dark' ? ''     : 'none';
+  requestAnimationFrame(() => { renderCharts(); if(currentPage==='gcstats') renderGcCharts(); if(currentPage==='network') renderNetCharts(); });
+}
+function toggleTheme() {
+  setTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+}
+(function restoreTheme() { const s = localStorage.getItem('tp_theme'); if (s) setTheme(s); })();
+
+/* ============================================================
+   THRESHOLD SYNC
+   ============================================================ */
+function syncThreshold(val, source) {
+  val = parseInt(val, 10);
+  blockThreshold = val;
+  if (source!=='ribbon')   document.getElementById('ribbon-threshold-slider').value = val;
+  if (source!=='main')     document.getElementById('block-threshold-slider').value  = val;
+  if (source!=='blockers') document.getElementById('blockers-threshold').value      = val;
+  if (source!=='settings') { const s=document.getElementById('settings-threshold'); if(s) s.value=val; }
+  document.getElementById('ribbon-threshold-val').textContent   = val;
+  document.getElementById('threshold-display').textContent      = val;
+  document.getElementById('blockers-threshold-val').textContent = val;
+  if (currentPage === 'blockers') renderBlockers();
+}
+
+/* ============================================================
+   FAULT INJECTION
+   ============================================================ */
+function injectFault(type) {
+  faults[type] = !faults[type];
+  const btn = document.getElementById('btn-' + type.replace(/_/g,'-'));
+  if (btn) btn.classList.toggle('active', faults[type]);
+  renderFaultStatus();
+}
+function toggleHealthzTimeout() {
+  faults['healthz'] = !faults['healthz'];
+  const btn = document.getElementById('btn-healthz');
+  if (btn) btn.classList.toggle('active', faults['healthz']);
+  renderFaultStatus();
+}
+function clearFaults() {
+  faults = {};
+  document.querySelectorAll('.ribbon-btn.active').forEach(b => b.classList.remove('active'));
+  renderFaultStatus();
+}
+function renderFaultStatus() {
+  const c = document.getElementById('fault-status-overview'); if (!c) return;
+  const active = Object.entries(faults).filter(([,v])=>v);
+  if (!active.length) { c.innerHTML='<div class="empty-state" style="padding:20px 0;"><p>No faults injected</p></div>'; return; }
+  c.innerHTML = active.map(([k])=>`<div class="fault-row active-fault"><span class="fault-name">${k.replace(/_/g,' ')}</span><span class="badge badge-danger fault-status">ACTIVE</span><button class="btn btn-subtle btn-xs" onclick="injectFault('${k}')">Disable</button></div>`).join('');
+}
+
+/* ============================================================
+   PAUSE / ASYNC-AWARE
+   ============================================================ */
+function togglePause() {
+  isPaused = !isPaused;
+  const btn = document.getElementById('pause-btn');
+  btn.textContent = isPaused ? '▶ Resume' : '⏸ Pause';
+  btn.classList.toggle('btn-primary', isPaused);
+}
+function toggleAsyncAware(val) {
+  isAsyncAware = val;
+  ['async-aware-toggle','settings-async-aware'].forEach(id => { const el=document.getElementById(id); if(el) el.checked=val; });
+  if (flameGraph) updateFlamegraph();
+}
+
+/* ============================================================
+   PROCESS ATTACH
+   ============================================================ */
+function switchProcess(pid) { document.getElementById('footer-pid').textContent = pid; toast('info','Process Switched','Now profiling PID '+pid); }
+function attachProcess() {
+  const pid = document.getElementById('attach-pid-input').value.trim(); if (!pid) return;
+  const sel = document.getElementById('process-select');
+  const opt = document.createElement('option'); opt.value=pid; opt.textContent='PID '+pid+' – attached'; sel.appendChild(opt); sel.value=pid;
+  switchProcess(pid); document.getElementById('attach-pid-input').value='';
+}
+
+/* ============================================================
+   REFRESH INTERVAL
+   ============================================================ */
+function setRefreshInterval(ms) { refreshMs=parseInt(ms,10); restartTick(); }
+function restartTick() { if(tickInterval) clearInterval(tickInterval); tickInterval=setInterval(tick,refreshMs); }
+
+/* ============================================================
+   WEBSOCKET
+   ============================================================ */
+function connectWebSocket() {
+  const url = (document.getElementById('ws-url-input')||{value:'ws://localhost:7777/tachyon'}).value;
+  if (wsConn && wsConn.readyState < 2) return;
+  try {
+    wsConn = new WebSocket(url);
+    wsConn.onopen = () => {
+      wsConnected = true; updateWsUI(true);
+      toast('success','WebSocket Connected','Live data feed active from '+url);
+    };
+    wsConn.onmessage = (ev) => {
+      try { const d = JSON.parse(ev.data); processWsMessage(d); } catch(e){}
+    };
+    wsConn.onerror = () => { toast('warning','WebSocket Error','Connection error – using simulated data'); };
+    wsConn.onclose = () => {
+      wsConnected = false; updateWsUI(false);
+      if (document.getElementById('ws-auto-reconnect')?.checked) {
+        wsReconnectTimer = setTimeout(connectWebSocket, 5000);
+      }
+    };
+  } catch(e) { toast('danger','WebSocket Failed', e.message); }
+}
+function disconnectWebSocket() {
+  if (wsReconnectTimer) clearTimeout(wsReconnectTimer);
+  if (wsConn) wsConn.close();
+  wsConnected = false; updateWsUI(false);
+  toast('info','WebSocket Disconnected','Switched to simulated data');
+}
+function toggleWebSocket() { wsConnected ? disconnectWebSocket() : connectWebSocket(); }
+function updateWsUI(connected) {
+  const ind   = document.getElementById('ws-indicator');
+  const lbl   = document.getElementById('ws-label');
+  const dot   = document.getElementById('ws-status-dot');
+  const slbl  = document.getElementById('ws-status-label');
+  if (ind)  { ind.classList.toggle('ws-off', !connected); }
+  if (lbl)  lbl.textContent = connected ? 'WS Live' : 'WS Off';
+  if (dot)  dot.classList.toggle('disconnected', !connected);
+  if (slbl) slbl.textContent = connected ? 'WS Live' : 'WS Off';
+}
+// Accept real WS messages in the shape { cpu, mem, p99, p50, lag, blockers:[…], gc:{…}, net:{…} }
+function processWsMessage(d) {
+  if (d.cpu  !== undefined) tCpu.push(d.cpu);
+  if (d.mem  !== undefined) tMem.push(d.mem);
+  if (d.p99  !== undefined) tP99.push(d.p99);
+  if (d.p50  !== undefined) tP50.push(d.p50);
+  if (d.lag  !== undefined) tLag.push(d.lag);
+  tTime.push(Date.now());
+  [tCpu,tMem,tP99,tP50,tLag,tTime].forEach(a=>{ if(a.length>RING) a.shift(); });
+  if (d.blockers) blockerData.push(...d.blockers);
+  if (d.gc) updateGcFromWs(d.gc);
+  if (d.net) updateNetFromWs(d.net);
+  if (currentPage==='overview'||currentPage==='telemetry') renderCharts();
+}
+
+/* ============================================================
+   TOAST NOTIFICATIONS
+   ============================================================ */
+let _toastId = 0;
+function toast(type, title, msg, duration=4500) {
+  const id  = ++_toastId;
+  const icons = {
+    info:    '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 16A8 8 0 1 0 8 0a8 8 0 0 0 0 16zm.93-9.412-1 4.705c-.07.34.029.533.304.533.194 0 .487-.07.686-.246l-.088.416c-.287.346-.92.598-1.465.598-.703 0-1.002-.422-.808-1.319l.738-3.468c.064-.293.006-.399-.287-.47l-.451-.081.082-.381 2.29-.287zM8 5.5a1 1 0 1 1 0-2 1 1 0 0 1 0 2z"/></svg>',
+    success: '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0zm-3.97-3.03a.75.75 0 0 0-1.08.022L7.477 9.417 5.384 7.323a.75.75 0 0 0-1.06 1.06L6.97 11.03a.75.75 0 0 0 1.079-.02l3.992-4.99a.75.75 0 0 0-.01-1.05z"/></svg>',
+    warning: '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8.982 1.566a1.13 1.13 0 0 0-1.96 0L.165 13.233c-.457.778.091 1.767.98 1.767h13.713c.889 0 1.438-.99.98-1.767L8.982 1.566zM8 5c.535 0 .954.462.9.995l-.35 3.507a.552.552 0 0 1-1.1 0L7.1 5.995A.905.905 0 0 1 8 5zm.002 6a1 1 0 1 1 0 2 1 1 0 0 1 0-2z"/></svg>',
+    danger:  '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0zM5.354 4.646a.5.5 0 1 0-.708.708L7.293 8l-2.647 2.646a.5.5 0 0 0 .708.708L8 8.707l2.646 2.647a.5.5 0 0 0 .708-.708L8.707 8l2.647-2.646a.5.5 0 0 0-.708-.708L8 7.293 5.354 4.646z"/></svg>'
+  };
+  const el = document.createElement('div');
+  el.className = `toast toast-${type}`;
+  el.setAttribute('role','alert');
+  el.innerHTML = `<span class="toast-icon">${icons[type]||icons.info}</span><div class="toast-body"><div class="toast-title">${title}</div><div class="toast-msg">${msg}</div></div><button class="toast-close" onclick="dismissToast(${id})" aria-label="Dismiss">×</button>`;
+  el.dataset.id = id;
+  document.getElementById('toast-container').appendChild(el);
+  setTimeout(() => dismissToast(id), duration);
+}
+function dismissToast(id) {
+  const el = document.querySelector(`[data-id="${id}"]`); if (!el) return;
+  el.classList.add('closing');
+  setTimeout(() => el.remove(), 200);
+}
+
+/* ============================================================
+   COMMAND PALETTE
+   ============================================================ */
+const CMD_LIST = [
+  { label:'Overview',          hint:'Alt+1', icon:'grid',    action:()=>showPage('overview') },
+  { label:'Flamegraph',        hint:'Alt+2', icon:'fire',    action:()=>showPage('flamegraph') },
+  { label:'Telemetry',         hint:'Alt+3', icon:'chart',   action:()=>showPage('telemetry') },
+  { label:'Blockers',          hint:'Alt+4', icon:'block',   action:()=>showPage('blockers') },
+  { label:'Differential',      hint:'Alt+5', icon:'diff',    action:()=>showPage('diff') },
+  { label:'Thread Inspector',  hint:'Alt+6', icon:'thread',  action:()=>showPage('inspector') },
+  { label:'Snapshots',         hint:'Alt+7', icon:'camera',  action:()=>showPage('snapshots') },
+  { label:'Async Task Graph',  hint:'Alt+8', icon:'graph',   action:()=>showPage('taskgraph') },
+  { label:'GC Stats',          hint:'Alt+9', icon:'gc',      action:()=>showPage('gcstats') },
+  { label:'Network I/O',       hint:'',      icon:'net',     action:()=>showPage('network') },
+  { label:'Settings',          hint:'',      icon:'cog',     action:()=>showPage('settings') },
+  { label:'Help',              hint:'',      icon:'help',    action:()=>showPage('help') },
+  { label:'Toggle Sidebar',    hint:'[',     icon:'sidebar', action:()=>toggleSidebar() },
+  { label:'Toggle Theme',      hint:'',      icon:'theme',   action:()=>toggleTheme() },
+  { label:'Connect WebSocket', hint:'',      icon:'ws',      action:()=>connectWebSocket() },
+  { label:'Capture Snapshot',  hint:'',      icon:'camera',  action:()=>captureSnapshot() },
+  { label:'Clear Faults',      hint:'',      icon:'clear',   action:()=>clearFaults() },
+  { label:'Export Report',     hint:'',      icon:'export',  action:()=>exportHTMLReport() },
+  { label:'Pause Profiling',   hint:'',      icon:'pause',   action:()=>togglePause() },
+  { label:'Reset Flamegraph Zoom', hint:'',  icon:'zoom',    action:()=>resetFlameZoom() },
+];
+let cmdSelectedIdx = 0;
+let cmdFiltered    = CMD_LIST.slice();
+
+function openCommandPalette() {
+  document.getElementById('cmd-overlay').classList.add('open');
+  document.getElementById('cmd-input').value = '';
+  cmdSelectedIdx = 0;
+  cmdFiltered = CMD_LIST.slice();
+  renderCmdResults();
+  setTimeout(() => document.getElementById('cmd-input').focus(), 50);
+}
+function cmdClose(e) {
+  if (e.target.id === 'cmd-overlay') closeCmdPalette();
+}
+function closeCmdPalette() {
+  document.getElementById('cmd-overlay').classList.remove('open');
+}
+function cmdFilter(q) {
+  q = q.toLowerCase().trim();
+  cmdFiltered = q ? CMD_LIST.filter(c => c.label.toLowerCase().includes(q)) : CMD_LIST.slice();
+  cmdSelectedIdx = 0;
+  renderCmdResults();
+}
+function renderCmdResults() {
+  const res   = document.getElementById('cmd-results');
+  const empty = document.getElementById('cmd-empty');
+  if (!cmdFiltered.length) { res.innerHTML=''; empty.style.display=''; return; }
+  empty.style.display = 'none';
+  res.innerHTML = cmdFiltered.map((c,i) => `
+    <div class="cmd-item${i===cmdSelectedIdx?' selected':''}" onclick="execCmd(${CMD_LIST.indexOf(c)})">
+      <svg class="cmd-item-icon" width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M6 9a.5.5 0 0 1 .5-.5h3a.5.5 0 0 1 0 1h-3A.5.5 0 0 1 6 9z"/></svg>
+      <span class="cmd-label">${c.label}</span>
+      ${c.hint ? `<span class="cmd-hint kbd">${c.hint}</span>` : ''}
+    </div>`).join('');
+}
+function cmdKey(e) {
+  if (e.key === 'Escape') { closeCmdPalette(); return; }
+  if (e.key === 'ArrowDown') { e.preventDefault(); cmdSelectedIdx=Math.min(cmdSelectedIdx+1,cmdFiltered.length-1); renderCmdResults(); }
+  if (e.key === 'ArrowUp')   { e.preventDefault(); cmdSelectedIdx=Math.max(cmdSelectedIdx-1,0); renderCmdResults(); }
+  if (e.key === 'Enter') { if(cmdFiltered[cmdSelectedIdx]) execCmd(CMD_LIST.indexOf(cmdFiltered[cmdSelectedIdx])); }
+}
+function execCmd(idx) {
+  closeCmdPalette();
+  setTimeout(() => CMD_LIST[idx].action(), 50);
+}
+
+/* ============================================================
+   LIVE TICK
+   ============================================================ */
+let _prevBlockerN = 0;
+let _prevGcPause  = 0;
+
+function tick() {
+  if (isPaused) return;
+  // If WS is live, skip simulation
+  if (wsConnected) return;
+
+  const now = Date.now();
+  const cpu  = clamp((tCpu[tCpu.length-1]||25) + rnd(-8,8), 0, 100);
+  const mem  = clamp((tMem[tMem.length-1]||120)+ rnd(-5,5), 50, 500);
+  const p99  = clamp((tP99[tP99.length-1]||40) + rnd(-12,12),1,300);
+  const p50  = clamp((tP50[tP50.length-1]||15) + rnd(-5,5),1,100);
+  const lag  = clamp((tLag[tLag.length-1]||8)  + rnd(-4,4),0,80);
+
+  tCpu.push(cpu); tMem.push(mem); tP99.push(p99); tP50.push(p50); tLag.push(lag); tTime.push(now);
+  [tCpu,tMem,tP99,tP50,tLag,tTime].forEach(a=>{ if(a.length>RING) a.shift(); });
+
+  // Network simulation
+  const sent = clamp((tNetSent[tNetSent.length-1]||40)+rnd(-15,15),5,400);
+  const recv = clamp((tNetRecv[tNetRecv.length-1]||80)+rnd(-20,20),5,600);
+  tNetSent.push(sent); tNetRecv.push(recv);
+  if (tNetSent.length>RING) { tNetSent.shift(); tNetRecv.shift(); }
+  netSentKb=sent; netRecvKb=recv;
+  netConns  = Math.floor(Math.random()*8)+10;
+  netErrors = Math.floor(Math.random()*3);
+
+  // GC simulation
+  const gcPause = Math.random()>0.85 ? rnd(0,45) : rnd(0,5);
+  tGcPause.push(gcPause); if(tGcPause.length>RING) tGcPause.shift();
+  if (gcPause > 0.5) {
+    gcTotalCollections++;
+    const gen = gcPause>30?2:gcPause>15?1:0;
+    gcGen[gen] = Math.max(0, gcGen[gen] - Math.floor(rnd(10,100)));
+    gcFreedLast = Math.floor(rnd(50,500));
+    gcTrackedObjects = Math.max(0, gcTrackedObjects - gcFreedLast + Math.floor(rnd(100,300)));
+    gcEvents.unshift({ ts:new Date().toLocaleTimeString(), gen, pause:gcPause.toFixed(1), collected:gcFreedLast, uncollectable:Math.floor(Math.random()*3) });
+    if (gcEvents.length>20) gcEvents.pop();
+    if (gcPause>20 && document.getElementById('notif-gc')?.checked) {
+      toast('warning','GC Pause Detected', `Gen ${gen} pause: ${gcPause.toFixed(1)}ms`);
+    }
+  }
+  gcTrackedObjects = gcTrackedObjects || Math.floor(rnd(5000,15000));
+
+  // KPI update
+  document.getElementById('kpi-cpu').textContent   = cpu.toFixed(1)+'%';
+  document.getElementById('kpi-p99').textContent   = p99.toFixed(0)+'ms';
+  document.getElementById('kpi-mem').textContent   = mem.toFixed(0)+' MB';
+  document.getElementById('kpi-gc').textContent    = gcTotalCollections;
+  document.getElementById('kpi-net-kb').textContent= sent.toFixed(0)+' KB/s';
+  const tasks    = Math.floor(Math.random()*20)+5;
+  const blockerN = Object.values(faults).filter(Boolean).length;
+  const threads  = Math.floor(Math.random()*8)+4;
+  document.getElementById('kpi-tasks').textContent   = tasks;
+  document.getElementById('kpi-blockers').textContent= blockerN;
+  document.getElementById('kpi-threads').textContent = threads;
+  setTrend('kpi-cpu-trend',tCpu,'%'); setTrend('kpi-p99-trend',tP99,'ms'); setTrend('kpi-mem-trend',tMem,'MB');
+
+  // Badges
+  document.getElementById('blockers-badge').textContent = blockerN;
+  document.getElementById('blocker-count-badge').textContent = blockerN+' active';
+  document.getElementById('snapshots-badge').textContent = snapshots.length;
+  document.getElementById('task-count-badge').textContent = tasks+' tasks';
+
+  // Connection list simulation
+  updateConnList();
+
+  // Toast on new blocker
+  if (blockerN > _prevBlockerN && document.getElementById('notif-blockers')?.checked) {
+    toast('danger','Blocker Detected',`${blockerN} active blocking event(s) above ${blockThreshold}ms`);
+  }
+  _prevBlockerN = blockerN;
+
+  replenishBlockers(blockerN, p99);
+  if (autoDump && blockerN>0) captureSnapshot();
+
+  if (currentPage==='overview'||currentPage==='telemetry') renderCharts();
+  if (currentPage==='gcstats')  renderGcCharts();
+  if (currentPage==='network')  renderNetCharts();
+  if (currentPage==='taskgraph') renderTaskGraph();
+}
+
+function clamp(v,lo,hi){return Math.max(lo,Math.min(hi,v))}
+function rnd(lo,hi){return lo+Math.random()*(hi-lo)}
+
+function setTrend(id,arr,unit){
+  const el=document.getElementById(id); if(!el||arr.length<2) return;
+  const d=arr[arr.length-1]-arr[arr.length-2];
+  if(d>0.5){el.textContent='↑ '+d.toFixed(1)+unit;el.className='kpi-trend up';}
+  else if(d<-0.5){el.textContent='↓ '+Math.abs(d).toFixed(1)+unit;el.className='kpi-trend down';}
+  else{el.textContent='→ stable';el.className='kpi-trend flat';}
+}
+
+/* ============================================================
+   GC WS UPDATE
+   ============================================================ */
+function updateGcFromWs(gc) {
+  if (gc.collections !== undefined) gcTotalCollections = gc.collections;
+  if (gc.pause !== undefined) { tGcPause.push(gc.pause); if(tGcPause.length>RING) tGcPause.shift(); }
+  if (gc.objects !== undefined) gcTrackedObjects = gc.objects;
+  if (gc.freed   !== undefined) gcFreedLast = gc.freed;
+  if (gc.gen     !== undefined) gcGen = gc.gen;
+}
+function updateNetFromWs(net) {
+  if (net.sent !== undefined) { tNetSent.push(net.sent); if(tNetSent.length>RING) tNetSent.shift(); netSentKb=net.sent; }
+  if (net.recv !== undefined) { tNetRecv.push(net.recv); if(tNetRecv.length>RING) tNetRecv.shift(); netRecvKb=net.recv; }
+  if (net.conns  !== undefined) netConns  = net.conns;
+  if (net.errors !== undefined) netErrors = net.errors;
+}
+
+/* ============================================================
+   BLOCKERS
+   ============================================================ */
+const FRAME_NAMES=['asyncpg.connection.execute','asyncio.wait_for','requests.get','json.loads','numpy.dot','torch.nn.forward','db.query','socket.recv','os.read','hashlib.sha256'];
+function replenishBlockers(n,p99) {
+  for (let i=0;i<n;i++) {
+    if(Math.random()>0.6) blockerData.push({fn:FRAME_NAMES[Math.floor(Math.random()*FRAME_NAMES.length)],type:['GIL','I/O','CPU','MEM'][Math.floor(Math.random()*4)],dur:(p99*(0.8+Math.random()*0.4)).toFixed(1),thread:'T-'+(Math.floor(Math.random()*8)+1),ts:Date.now()});
+  }
+  if(blockerData.length>50) blockerData=blockerData.slice(-50);
+}
+function renderBlockers() {
+  const tbody=document.getElementById('blocker-tbody'); if(!tbody) return;
+  const rel=blockerData.filter(b=>parseFloat(b.dur)>=blockThreshold);
+  if(!rel.length){ tbody.innerHTML=`<tr><td colspan="6"><div class="empty-state" style="padding:20px 0;"><p>No blocking events above ${blockThreshold}ms</p></div></td></tr>`; return; }
+  tbody.innerHTML=rel.slice(-20).reverse().map((b,i)=>{
+    const badge={GIL:'badge-danger','I/O':'badge-warning',CPU:'badge-info',MEM:'badge-muted'}[b.type]||'badge-muted';
+    return `<tr class="blocker-row" onclick="expandBlocker(${i})"><td class="mono">${b.fn}</td><td><span class="badge ${badge}">${b.type}</span></td><td><strong>${b.dur}ms</strong></td><td class="mono">${b.thread}</td><td class="text-muted">${new Date(b.ts).toLocaleTimeString()}</td><td><button class="btn btn-subtle btn-xs" onclick="locateInFlamegraph('${b.fn}',event)">Locate</button></td></tr><tr><td colspan="6"><div class="blocker-detail" id="blocker-detail-${i}"><code>${b.fn}</code> blocked for <strong>${b.dur}ms</strong> on thread <strong>${b.thread}</strong>.<br/>Type: ${b.type} · Threshold: ${blockThreshold}ms<br/><button class="btn btn-primary btn-xs" style="margin-top:6px;" onclick="locateInFlamegraph('${b.fn}',event)">Locate in Flamegraph</button></div></td></tr>`;
+  }).join('');
+}
+function expandBlocker(i){ const el=document.getElementById('blocker-detail-'+i); if(el) el.classList.toggle('open'); }
+function locateInFlamegraph(fn,e){ if(e) e.stopPropagation(); showPage('flamegraph'); setTimeout(()=>{document.getElementById('flamegraph-search').value=fn;flameSearch(fn);},300); }
+
+/* ============================================================
+   DIFFERENTIAL TABLE
+   ============================================================ */
+const DIFF_DATA=[
+  {fn:'asyncpg.execute',mod:'asyncpg',base:12.4,cmp:18.7},{fn:'json.loads',mod:'stdlib',base:4.1,cmp:3.9},
+  {fn:'numpy.dot',mod:'numpy',base:22.0,cmp:19.5},{fn:'requests.get',mod:'requests',base:6.3,cmp:11.2},
+  {fn:'hashlib.sha256',mod:'stdlib',base:3.1,cmp:3.1},{fn:'db.query',mod:'app.db',base:9.8,cmp:14.3},
+  {fn:'socket.recv',mod:'stdlib',base:5.5,cmp:5.4}
+];
+function renderDiffTable(){
+  const tbody=document.getElementById('diff-tbody'); if(!tbody) return;
+  tbody.innerHTML=DIFF_DATA.map(r=>{const d=r.cmp-r.base;const sign=d>=0?'+':'';const cls=d>1?'badge-danger':d<-1?'badge-success':'badge-muted';const arrow=d>1?'↑':d<-1?'↓':'→';return `<tr><td class="mono">${r.fn}</td><td><span class="badge badge-muted">${r.mod}</span></td><td>${r.base.toFixed(1)}%</td><td>${r.cmp.toFixed(1)}%</td><td><span class="badge ${cls}">${sign}${d.toFixed(1)}%</span></td><td>${arrow}</td></tr>`;}).join('');
+}
+
+/* ============================================================
+   SNAPSHOTS
+   ============================================================ */
+function captureSnapshot(){
+  const id=snapshots.length+1;
+  snapshots.push({id,label:'Snapshot #'+id,ts:new Date().toLocaleString(),cpu:(tCpu[tCpu.length-1]||0).toFixed(1),p99:(tP99[tP99.length-1]||0).toFixed(0)});
+  renderSnapshots();
+  document.getElementById('snapshots-badge').textContent=snapshots.length;
+  toast('success','Snapshot Captured','Snapshot #'+id+' saved');
+}
+function renderSnapshots(){
+  const empty=document.getElementById('snapshot-empty'),list=document.getElementById('snapshot-items');
+  if(!snapshots.length){empty.style.display='';list.innerHTML='';return;}
+  empty.style.display='none';
+  list.innerHTML=snapshots.map(s=>`<div class="snap-item"><svg width="16" height="16" viewBox="0 0 16 16" fill="var(--accent)"><path d="M10.5 8.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z"/></svg><div style="flex:1;"><div style="font-weight:600;font-size:13px;">${s.label}</div><div class="text-muted">${s.ts} · CPU ${s.cpu}% · p99 ${s.p99}ms</div></div><button class="btn btn-secondary btn-sm" onclick="downloadSnapshot(${s.id})">Download</button><button class="btn btn-subtle btn-sm" onclick="copySnapshot(${s.id})">Copy</button></div>`).join('');
+}
+function downloadSnapshot(id){const s=snapshots.find(x=>x.id===id);if(!s)return;const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(s,null,2)],{type:'application/json'}));a.download='snapshot-'+id+'.json';a.click();}
+function copySnapshot(id){const s=snapshots.find(x=>x.id===id);if(!s)return;navigator.clipboard.writeText(JSON.stringify(s,null,2)).then(()=>toast('success','Copied','Snapshot JSON copied to clipboard'));}
+function toggleAutoDump(){autoDump=!autoDump;document.getElementById('auto-dump-btn').classList.toggle('btn-primary',autoDump);const c=document.getElementById('auto-dump-check');if(c)c.checked=autoDump;}
+
+/* ============================================================
+   TRACEBACK
+   ============================================================ */
+function copyTraceback(){const el=document.getElementById('traceback-output')||document.getElementById('inspector-stack-output');if(!el)return;navigator.clipboard.writeText(el.textContent).then(()=>toast('success','Copied','Traceback copied'));}
+
+/* ============================================================
+   EXPORT
+   ============================================================ */
+function exportHTMLReport(){
+  const html=`<!DOCTYPE html><html><head><title>TachyonPulse Report</title></head><body><h1>TachyonPulse Export – ${new Date().toISOString()}</h1><h2>Telemetry</h2><pre>CPU: ${tCpu.map(x=>x.toFixed(1)).join(', ')}\np99: ${tP99.map(x=>x.toFixed(0)).join(', ')}\nMem: ${tMem.map(x=>x.toFixed(0)).join(', ')}</pre><h2>Blockers (last 10)</h2><pre>${blockerData.slice(-10).map(b=>`${b.fn}  ${b.dur}ms  ${b.type}`).join('\n')}</pre><h2>GC Events</h2><pre>${gcEvents.map(e=>JSON.stringify(e)).join('\n')}</pre><h2>Snapshots</h2><pre>${snapshots.map(s=>JSON.stringify(s)).join('\n')}</pre></body></html>`;
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([html],{type:'text/html'}));a.download='tachyonpulse-report-'+Date.now()+'.html';a.click();
+  toast('success','Report Exported','HTML report downloaded');
+}
+
+/* ============================================================
+   GLOBAL SEARCH
+   ============================================================ */
+function onGlobalSearch(q){
+  q=q.toLowerCase().trim();
+  const activePage=document.getElementById('page-'+currentPage); if(!activePage) return;
+  activePage.querySelectorAll('tbody tr').forEach(r=>{r.style.opacity=(!q||r.textContent.toLowerCase().includes(q))?'':'0.3';});
+}
+
+/* ============================================================
+   FLAMEGRAPH
+   ============================================================ */
+function buildFlameData(mode){
+  const root={name:'root',value:0,children:[
+    {name:'asyncio.run_forever',value:0,cssClass:'frame-async',children:[
+      {name:'asyncio._run_once',value:0,cssClass:'frame-async',children:[
+        {name:'handle_request',value:120,cssClass:'frame-python',children:[
+          {name:'db.query',value:80,cssClass:'frame-blocker',children:[{name:'asyncpg.connection.execute',value:70,cssClass:'frame-c_ext',children:[]}]},
+          {name:'json.dumps',value:20,cssClass:'frame-python',children:[]}
+        ]},
+        {name:'heartbeat',value:30,cssClass:'frame-python',children:[{name:'socket.send',value:25,cssClass:'frame-kernel',children:[]}]}
+      ]}
+    ]},
+    {name:'Worker-Thread-1',value:0,cssClass:'frame-root',children:[
+      {name:'numpy.dot',value:90,cssClass:'frame-c_ext',children:[]},
+      {name:'torch.nn.forward',value:60,cssClass:'frame-c_ext',children:[]}
+    ]}
+  ]};
+  if(mode==='threads') root.children.push({name:'OS-Thread-2',value:0,cssClass:'frame-root',children:[{name:'os.read',value:50,cssClass:'frame-kernel',children:[]},{name:'hashlib.sha256',value:30,cssClass:'frame-python',children:[]}]});
+  return root;
+}
+function updateFlamegraph(){
+  const container=document.getElementById('flamegraph-container'); if(!container) return;
+  container.innerHTML='';
+  const w=container.getBoundingClientRect().width||800;
+  const tip={show(d){const tb=document.getElementById('traceback-output');if(tb)tb.textContent=`Frame : ${d.data.name}\nValue : ${d.data.value} samples\nClass : ${d.data.cssClass||'—'}`;},hide(){}};
+  flameGraph=flamegraph().width(w-24).cellHeight(20).transitionDuration(200).minFrameSize(1).tooltip(tip)
+    .onClick(d=>{const tb=document.getElementById('traceback-output');if(tb)tb.textContent=`Frame : ${d.data.name}\nValue : ${d.data.value} samples\nClass : ${d.data.cssClass||'—'}`;});
+  d3.select('#flamegraph-container').datum(buildFlameData(flameMode)).call(flameGraph);
+  const labels={async:'Async-Aware',diff:'Differential',threads:'OS Threads'};
+  const badge=document.getElementById('flame-mode-badge'); if(badge) badge.textContent=labels[flameMode];
+}
+function setFlameMode(mode){
+  flameMode=mode;
+  ['async','diff','threads'].forEach(m=>{const b=document.getElementById('btn-flame-'+m);if(b)b.classList.toggle('active',m===mode);});
+  updateFlamegraph();
+}
+function flameSearch(q){if(!flameGraph)return;q.trim()?flameGraph.search(q.trim()):flameGraph.clear();}
+function resetFlameZoom(){if(flameGraph)flameGraph.resetZoom();}
+
+/* ============================================================
+   INSPECTOR TABS
+   ============================================================ */
+function switchInspectorTab(tab,btn){
+  document.querySelectorAll('#inspector-tab-bar .tab-btn').forEach(b=>b.classList.remove('active')); btn.classList.add('active');
+  document.querySelectorAll('.inspector-pane').forEach(p=>p.classList.remove('active'));
+  const pane=document.getElementById('inspector-pane-'+tab); if(pane) pane.classList.add('active');
+}
+function loadInspectorThread(val){console.log('[TachyonPulse] Load thread:',val);}
+
+/* ============================================================
+   ASYNC TASK GRAPH (D3 force simulation)
+   ============================================================ */
+let taskGraphSim = null;
+const TASK_STATES=['running','awaiting','pending','done'];
+const TASK_COLORS={running:'#27ae60',awaiting:'#e67e22',pending:'#2980b9',done:'#555'};
+function buildTaskData(){
+  return {
+    nodes:[
+      {id:'main',name:'MainThread',state:'running',dur:'112ms'},
+      {id:'t1',name:'handle_request',state:'awaiting',dur:'88ms'},
+      {id:'t2',name:'db.query',state:'awaiting',dur:'64ms'},
+      {id:'t3',name:'heartbeat',state:'running',dur:'12ms'},
+      {id:'t4',name:'background_job',state:'pending',dur:'0ms'},
+      {id:'t5',name:'asyncpg.exec',state:'awaiting',dur:'60ms'},
+      {id:'t6',name:'json.dumps',state:'done',dur:'3ms'},
+    ],
+    links:[
+      {source:'main',target:'t1',awaiting:false},
+      {source:'t1',target:'t2',awaiting:true},
+      {source:'t2',target:'t5',awaiting:true},
+      {source:'t1',target:'t6',awaiting:false},
+      {source:'main',target:'t3',awaiting:false},
+      {source:'main',target:'t4',awaiting:false},
+    ]
+  };
+}
+function renderTaskGraph(){
+  const svgEl=document.getElementById('task-graph-svg'); if(!svgEl) return;
+  d3.select(svgEl).selectAll('*').remove();
+  const W=svgEl.getBoundingClientRect().width||700, H=380;
+  svgEl.setAttribute('height',H);
+  const data=buildTaskData();
+
+  // Update task list table
+  const tbody=document.getElementById('task-list-tbody');
+  if(tbody) tbody.innerHTML=data.nodes.map(n=>{
+    const cls={running:'badge-success',awaiting:'badge-warning',pending:'badge-muted',done:'badge-info'}[n.state];
+    const awaits=data.links.filter(l=>l.awaiting&&(l.source===n.id||l.source.id===n.id)).map(l=>typeof l.target==='string'?l.target:l.target.id).join(', ');
+    return `<tr><td class="mono">${n.name}</td><td><span class="badge ${cls}">${n.state}</span></td><td class="mono">${awaits||'—'}</td><td>${n.dur}</td><td class="mono">T-${Math.floor(Math.random()*8)+1}</td></tr>`;
+  }).join('');
+
+  const svg=d3.select(svgEl).attr('width',W).attr('height',H);
+  svg.append('defs').append('marker').attr('id','arrow').attr('viewBox','0 -5 10 10').attr('refX',22).attr('refY',0).attr('markerWidth',6).attr('markerHeight',6).attr('orient','auto').append('path').attr('d','M0,-5L10,0L0,5').attr('fill','rgba(100,160,255,.5)');
+
+  if(taskGraphSim) taskGraphSim.stop();
+  taskGraphSim=d3.forceSimulation(data.nodes)
+    .force('link',d3.forceLink(data.links).id(d=>d.id).distance(90))
+    .force('charge',d3.forceManyBody().strength(-220))
+    .force('center',d3.forceCenter(W/2,H/2))
+    .force('y',d3.forceY(H/2).strength(0.05));
+
+  const link=svg.append('g').selectAll('line').data(data.links).join('line')
+    .attr('class',d=>'task-link'+(d.awaiting?' awaiting':''))
+    .attr('marker-end','url(#arrow)');
+
+  const node=svg.append('g').selectAll('g').data(data.nodes).join('g').attr('class','task-node')
+    .call(d3.drag().on('start',(ev,d)=>{if(!ev.active) taskGraphSim.alphaTarget(.3).restart();d.fx=d.x;d.fy=d.y;}).on('drag',(ev,d)=>{d.fx=ev.x;d.fy=ev.y;}).on('end',(ev,d)=>{if(!ev.active) taskGraphSim.alphaTarget(0);d.fx=null;d.fy=null;}));
+
+  const tooltip=document.getElementById('task-tooltip');
+  node.on('mouseover',(ev,d)=>{if(tooltip){tooltip.innerHTML=`<strong>${d.name}</strong><br/>State: ${d.state}<br/>Duration: ${d.dur}`;tooltip.classList.add('visible');tooltip.style.left=(ev.offsetX+12)+'px';tooltip.style.top=(ev.offsetY-10)+'px';}})
+    .on('mouseleave',()=>{if(tooltip) tooltip.classList.remove('visible');});
+
+  node.append('rect').attr('width',120).attr('height',28).attr('x',-60).attr('y',-14).attr('fill',d=>TASK_COLORS[d.state]).attr('opacity',.85).attr('rx',6);
+  node.append('text').attr('text-anchor','middle').attr('dy','0.35em').attr('font-size',11).attr('fill','#e0e8f4').text(d=>d.name.length>14?d.name.slice(0,13)+'…':d.name);
+
+  taskGraphSim.on('tick',()=>{
+    link.attr('x1',d=>d.source.x).attr('y1',d=>d.source.y).attr('x2',d=>d.target.x).attr('y2',d=>d.target.y);
+    node.attr('transform',d=>`translate(${clamp(d.x,70,W-70)},${clamp(d.y,20,H-20)})`);
+  });
+}
+
+/* ============================================================
+   GC CHARTS
+   ============================================================ */
+function renderGcCharts(){
+  // KPI
+  document.getElementById('gc-kpi-collections').textContent = gcTotalCollections;
+  document.getElementById('gc-kpi-pause').textContent       = (tGcPause[tGcPause.length-1]||0).toFixed(1)+'ms';
+  document.getElementById('gc-kpi-objects').textContent     = gcTrackedObjects.toLocaleString();
+  document.getElementById('gc-kpi-freed').textContent       = gcFreedLast;
+
+  // Gen bars
+  const maxGen=Math.max(...gcGen,1);
+  [0,1,2].forEach(g=>{
+    const pct=(gcGen[g]/maxGen*100).toFixed(1)+'%';
+    const bar=document.getElementById('gc-bar-'+g), val=document.getElementById('gc-val-'+g);
+    if(bar) bar.style.width=pct;
+    if(val) val.textContent=gcGen[g];
+  });
+
+  // Pause timeline chart
+  makeLineChart('gc-pause-chart',[{values:tGcPause,color:'#c0392b',label:'Pause',unit:'ms'}]);
+
+  // Events table
+  const tbody=document.getElementById('gc-event-tbody'); if(!tbody) return;
+  if(!gcEvents.length){tbody.innerHTML='<tr><td colspan="5"><div class="empty-state" style="padding:16px;"><p>No GC events yet</p></div></td></tr>';return;}
+  tbody.innerHTML=gcEvents.map(e=>`<tr><td class="mono">${e.ts}</td><td><span class="badge badge-muted">Gen ${e.gen}</span></td><td><strong>${e.pause}ms</strong></td><td>${e.collected}</td><td>${e.uncollectable}</td></tr>`).join('');
+}
+
+/* ============================================================
+   NETWORK CHARTS
+   ============================================================ */
+function updateConnList(){
+  connList=[
+    {local:'0.0.0.0:8080',remote:'192.168.1.'+Math.floor(Math.random()*50+100)+':'+Math.floor(Math.random()*30000+10000),state:'ESTABLISHED',sent:(Math.random()*10).toFixed(1)+'KB',recv:(Math.random()*20).toFixed(1)+'KB',pid:'1234'},
+    {local:'0.0.0.0:8080',remote:'10.0.0.'+Math.floor(Math.random()*50+10)+':'+Math.floor(Math.random()*30000+10000),state:'TIME_WAIT',sent:'1.2KB',recv:'0.8KB',pid:'1234'},
+    {local:'127.0.0.1:5432',remote:'127.0.0.1:52001',state:'ESTABLISHED',sent:(Math.random()*5).toFixed(1)+'KB',recv:(Math.random()*15).toFixed(1)+'KB',pid:'1234'},
+  ];
+}
+function renderNetCharts(){
+  // KPI
+  document.getElementById('net-kpi-sent').textContent  = netSentKb.toFixed(0)+' KB/s';
+  document.getElementById('net-kpi-recv').textContent  = netRecvKb.toFixed(0)+' KB/s';
+  document.getElementById('net-kpi-conns').textContent = netConns;
+  document.getElementById('net-kpi-errors').textContent= netErrors;
+
+  // Connection state bars
+  const est=Math.floor(netConns*0.7), tw=Math.floor(netConns*0.2), cw=netConns-est-tw;
+  const mx=Math.max(est,1);
+  const setBar=(id,val,val_id)=>{ const b=document.getElementById(id),v=document.getElementById(val_id); if(b)b.style.width=(val/mx*100)+'%'; if(v)v.textContent=val; };
+  setBar('conn-bar-est',est,'conn-val-est'); setBar('conn-bar-tw',tw,'conn-val-tw'); setBar('conn-bar-cw',cw,'conn-val-cw');
+
+  // Throughput chart
+  makeLineChart('net-throughput-chart',
+    [{values:tNetSent,color:cssVar('--accent'),  label:'Sent',unit:'KB/s'},
+     {values:tNetRecv,color:cssVar('--success'),label:'Recv',unit:'KB/s'}],
+    {tooltipId:'net-tooltip'});
+
+  // Connections table
+  const tbody=document.getElementById('conn-tbody'); if(!tbody) return;
+  tbody.innerHTML=(connList.length?connList:[]).map(c=>{
+    const cls={ESTABLISHED:'badge-success',TIME_WAIT:'badge-warning',CLOSE_WAIT:'badge-danger'}[c.state]||'badge-muted';
+    return `<tr><td class="mono">${c.local}</td><td class="mono">${c.remote}</td><td><span class="badge ${cls}">${c.state}</span></td><td>${c.sent}</td><td>${c.recv}</td><td class="mono">${c.pid}</td></tr>`;
+  }).join('');
+}
+
+/* ============================================================
+   D3 LINE CHARTS (with crosshair + tooltip + gradient)
+   ============================================================ */
+function cssVar(name){return getComputedStyle(document.documentElement).getPropertyValue(name).trim()}
+
+function makeLineChart(svgId,datasets,opts={}){
+  const svgEl=document.getElementById(svgId); if(!svgEl) return;
+  d3.select(svgEl).selectAll('*').remove();
+  const rect=svgEl.getBoundingClientRect(), W=rect.width||400, H=rect.height||180;
+  const m={top:10,right:14,bottom:24,left:38}, iW=W-m.left-m.right, iH=H-m.top-m.bottom;
+  const svg=d3.select(svgEl).attr('width',W).attr('height',H);
+  const g=svg.append('g').attr('transform',`translate(${m.left},${m.top})`);
+  const allVals=datasets.flatMap(d=>d.values);
+  const x=d3.scaleLinear().domain([0,Math.max(RING-1,allVals.length-1)]).range([0,iW]);
+  const y=d3.scaleLinear().domain([0,(d3.max(allVals)||100)*1.15]).range([iH,0]);
+  const textColor=cssVar('--text-muted'), borderColor=cssVar('--border');
+  g.append('g').call(d3.axisLeft(y).ticks(4).tickSize(-iW).tickFormat('')).call(a=>a.select('.domain').remove()).call(a=>a.selectAll('line').attr('stroke',borderColor).attr('stroke-dasharray','3,3'));
+  g.append('g').attr('transform',`translate(0,${iH})`).call(d3.axisBottom(x).ticks(6).tickFormat(i=>-(RING-i)+'s')).call(a=>a.select('.domain').attr('stroke',borderColor)).call(a=>a.selectAll('text').attr('fill',textColor).attr('font-size',10));
+  g.append('g').call(d3.axisLeft(y).ticks(4)).call(a=>a.select('.domain').remove()).call(a=>a.selectAll('line').attr('stroke',borderColor)).call(a=>a.selectAll('text').attr('fill',textColor).attr('font-size',10));
+
+  datasets.forEach((ds,di)=>{
+    const vals=ds.values.slice(-RING); if(vals.length<2) return;
+    const gid=svgId+'_g'+di, defs=svg.append('defs'), grad=defs.append('linearGradient').attr('id',gid).attr('x1','0').attr('x2','0').attr('y1','0').attr('y2','1');
+    grad.append('stop').attr('offset','0%').attr('stop-color',ds.color).attr('stop-opacity',.3);
+    grad.append('stop').attr('offset','100%').attr('stop-color',ds.color).attr('stop-opacity',.02);
+    g.append('path').datum(vals).attr('fill',`url(#${gid})`).attr('d',d3.area().x((_,i)=>x(i)).y0(iH).y1(d=>y(d)).curve(d3.curveMonotoneX));
+    g.append('path').datum(vals).attr('fill','none').attr('stroke',ds.color).attr('stroke-width',2).attr('stroke-linejoin','round').attr('stroke-linecap','round').attr('d',d3.line().x((_,i)=>x(i)).y(d=>y(d)).curve(d3.curveMonotoneX));
+  });
+
+  if(opts.tooltipId){
+    const tooltipEl=document.getElementById(opts.tooltipId);
+    const ch=g.append('line').attr('stroke',borderColor).attr('stroke-dasharray','4,4').attr('y1',0).attr('y2',iH).attr('opacity',0);
+    svg.append('rect').attr('width',W).attr('height',H).attr('fill','none').attr('pointer-events','all')
+      .on('mousemove',function(ev){
+        const [mx]=d3.pointer(ev,g.node()), idx=Math.round(x.invert(mx));
+        if(idx<0||idx>=RING) return;
+        ch.attr('x1',x(idx)).attr('x2',x(idx)).attr('opacity',1);
+        if(tooltipEl){tooltipEl.innerHTML=datasets.map(ds=>{const v=ds.values.slice(-RING)[idx];return `${ds.label}: ${v!==undefined?v.toFixed(1):'—'}${ds.unit||''}`;}).join('<br/>');tooltipEl.classList.add('visible');tooltipEl.style.left=(mx+m.left+10)+'px';tooltipEl.style.top='10px';}
+      })
+      .on('mouseleave',()=>{ch.attr('opacity',0);if(tooltipEl)tooltipEl.classList.remove('visible');});
+  }
+}
+
+/* ============================================================
+   TELEMETRY CHART MODES (histogram / heatmap / scatter)
+   ============================================================ */
+function renderCharts(){
+  const mode=document.getElementById('telem-chart-type')?.value||'line';
+  ['telem-line-wrap','telem-line-wrap2'].forEach(id=>{const el=document.getElementById(id);if(el)el.style.display=mode==='line'?'':'none';});
+  document.getElementById('telem-histogram-wrap').style.display = mode==='histogram'?'':'none';
+  document.getElementById('telem-heatmap-wrap').style.display   = mode==='heatmap'?'':'none';
+  document.getElementById('telem-scatter-wrap').style.display   = mode==='scatter'?'':'none';
+
+  const accent=cssVar('--accent'),success=cssVar('--success'),warning=cssVar('--warning'),danger=cssVar('--danger');
+  if(mode==='line'){
+    makeLineChart('cpu-chart',[{values:tCpu,color:accent,label:'CPU',unit:'%'},{values:tLag,color:warning,label:'Lag',unit:'ms'}],{tooltipId:'cpu-tooltip'});
+    makeLineChart('lat-chart',[{values:tP99,color:danger,label:'p99',unit:'ms'},{values:tP50,color:success,label:'p50',unit:'ms'}],{tooltipId:'lat-tooltip'});
+    makeLineChart('telem-cpu-chart',[{values:tCpu,color:accent,label:'CPU',unit:'%'}]);
+    makeLineChart('telem-mem-chart',[{values:tMem,color:warning,label:'RSS',unit:'MB'}]);
+    makeLineChart('telem-lat-chart',[{values:tP99,color:danger,label:'p99',unit:'ms'},{values:tP50,color:success,label:'p50',unit:'ms'}],{tooltipId:'telem-lat-tooltip'});
+    makeLineChart('telem-lag-chart',[{values:tLag,color:'#8e44ad',label:'Lag',unit:'ms'}]);
+    // Always redraw overview charts
+    makeLineChart('cpu-chart',[{values:tCpu,color:accent,label:'CPU',unit:'%'},{values:tLag,color:warning,label:'Lag',unit:'ms'}],{tooltipId:'cpu-tooltip'});
+    makeLineChart('lat-chart',[{values:tP99,color:danger,label:'p99',unit:'ms'},{values:tP50,color:success,label:'p50',unit:'ms'}],{tooltipId:'lat-tooltip'});
+  } else if(mode==='histogram') {
+    renderHistogram();
+  } else if(mode==='heatmap') {
+    renderHeatmap();
+  } else if(mode==='scatter') {
+    renderScatter();
+  }
+}
+
+/* -- Histogram ---------------------------------------------- */
+function renderHistogram(){
+  const svgEl=document.getElementById('histogram-chart'); if(!svgEl) return;
+  d3.select(svgEl).selectAll('*').remove();
+  const data=tP99.slice(-RING);
+  if(data.length<4) return;
+  const W=svgEl.getBoundingClientRect().width||600, H=240;
+  svgEl.setAttribute('height',H);
+  const m={top:16,right:20,bottom:30,left:40}, iW=W-m.left-m.right, iH=H-m.top-m.bottom;
+  const svg=d3.select(svgEl).attr('width',W).attr('height',H);
+  const g=svg.append('g').attr('transform',`translate(${m.left},${m.top})`);
+  const x=d3.scaleLinear().domain([0,d3.max(data)*1.1]).range([0,iW]);
+  const bins=d3.bin().domain(x.domain()).thresholds(12)(data);
+  const y=d3.scaleLinear().domain([0,d3.max(bins,b=>b.length)]).range([iH,0]);
+  const textColor=cssVar('--text-muted'), borderColor=cssVar('--border'), accentColor=cssVar('--accent');
+  g.append('g').attr('transform',`translate(0,${iH})`).call(d3.axisBottom(x)).call(a=>a.select('.domain').attr('stroke',borderColor)).call(a=>a.selectAll('text').attr('fill',textColor).attr('font-size',10));
+  g.append('g').call(d3.axisLeft(y).ticks(5)).call(a=>a.select('.domain').remove()).call(a=>a.selectAll('text').attr('fill',textColor).attr('font-size',10));
+  g.selectAll('rect').data(bins).join('rect').attr('x',d=>x(d.x0)+1).attr('y',d=>y(d.length)).attr('width',d=>Math.max(0,x(d.x1)-x(d.x0)-1)).attr('height',d=>iH-y(d.length)).attr('fill',accentColor).attr('opacity',.75);
+  g.append('text').attr('x',iW/2).attr('y',-4).attr('text-anchor','middle').attr('fill',textColor).attr('font-size',11).text('p99 Latency Distribution (ms)');
+}
+
+/* -- Heatmap ------------------------------------------------- */
+function renderHeatmap(){
+  const svgEl=document.getElementById('heatmap-chart'); if(!svgEl) return;
+  d3.select(svgEl).selectAll('*').remove();
+  if(tP99.length<4) return;
+  const W=svgEl.getBoundingClientRect().width||600, H=240;
+  svgEl.setAttribute('height',H);
+  const m={top:16,right:20,bottom:30,left:50}, iW=W-m.left-m.right, iH=H-m.top-m.bottom;
+  const data=tP99.slice(-RING);
+  const buckets=[0,20,40,60,80,100,150,200,300];
+  const rows=data.map((v,i)=>{const b=buckets.findLastIndex(bk=>v>=bk);return{t:i,b};});
+  const svg=d3.select(svgEl).attr('width',W).attr('height',H);
+  const g=svg.append('g').attr('transform',`translate(${m.left},${m.top})`);
+  const textColor=cssVar('--text-muted');
+  const xS=d3.scaleBand().domain(d3.range(data.length)).range([0,iW]).padding(0.05);
+  const yS=d3.scaleBand().domain(d3.range(buckets.length-1)).range([iH,0]).padding(0.05);
+  const colorScale=d3.scaleSequential(d3.interpolateYlOrRd).domain([0,3]);
+  // Count per cell
+  const counts={};
+  rows.forEach(r=>{const k=`${r.t},${r.b}`;counts[k]=(counts[k]||0)+1;});
+  g.selectAll('rect').data(rows).join('rect').attr('x',d=>xS(d.t)).attr('y',d=>yS(d.b)).attr('width',xS.bandwidth()).attr('height',yS.bandwidth()).attr('fill',d=>colorScale(counts[`${d.t},${d.b}`]||0));
+  g.append('g').attr('transform',`translate(0,${iH})`).call(d3.axisBottom(xS).tickValues(d3.range(0,data.length,10)).tickFormat(i=>-(data.length-i)+'s')).call(a=>a.select('.domain').remove()).call(a=>a.selectAll('text').attr('fill',textColor).attr('font-size',9));
+  g.append('g').call(d3.axisLeft(yS).tickFormat(i=>buckets[i]+'ms')).call(a=>a.select('.domain').remove()).call(a=>a.selectAll('text').attr('fill',textColor).attr('font-size',9));
+}
+
+/* -- Scatter ------------------------------------------------- */
+function renderScatter(){
+  const svgEl=document.getElementById('scatter-chart'); if(!svgEl) return;
+  d3.select(svgEl).selectAll('*').remove();
+  const n=Math.min(tCpu.length,tP99.length); if(n<4) return;
+  const pairs=d3.range(n).map(i=>({x:tCpu[i],y:tP99[i]}));
+  const W=svgEl.getBoundingClientRect().width||600, H=240;
+  svgEl.setAttribute('height',H);
+  const m={top:16,right:20,bottom:30,left:50}, iW=W-m.left-m.right, iH=H-m.top-m.bottom;
+  const svg=d3.select(svgEl).attr('width',W).attr('height',H);
+  const g=svg.append('g').attr('transform',`translate(${m.left},${m.top})`);
+  const textColor=cssVar('--text-muted'), borderColor=cssVar('--border'), accentColor=cssVar('--accent');
+  const xS=d3.scaleLinear().domain([0,100]).range([0,iW]);
+  const yS=d3.scaleLinear().domain([0,d3.max(pairs,d=>d.y)*1.1]).range([iH,0]);
+  g.append('g').attr('transform',`translate(0,${iH})`).call(d3.axisBottom(xS).ticks(5).tickFormat(d=>d+'%')).call(a=>a.select('.domain').attr('stroke',borderColor)).call(a=>a.selectAll('text').attr('fill',textColor).attr('font-size',10));
+  g.append('g').call(d3.axisLeft(yS).ticks(5).tickFormat(d=>d+'ms')).call(a=>a.select('.domain').remove()).call(a=>a.selectAll('text').attr('fill',textColor).attr('font-size',10));
+  g.selectAll('circle').data(pairs).join('circle').attr('cx',d=>xS(d.x)).attr('cy',d=>yS(d.y)).attr('r',4).attr('fill',accentColor).attr('opacity',.65);
+  g.append('text').attr('x',iW/2).attr('y',iH+22).attr('text-anchor','middle').attr('fill',textColor).attr('font-size',10).text('CPU (%)');
+  g.append('text').attr('transform','rotate(-90)').attr('x',-iH/2).attr('y',-38).attr('text-anchor','middle').attr('fill',textColor).attr('font-size',10).text('p99 (ms)');
+}
+
+/* ============================================================
+   KEYBOARD SHORTCUTS
+   ============================================================ */
+document.addEventListener('keydown', e => {
+  const inInput = ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName);
+  if ((e.ctrlKey || e.metaKey) && e.key === 'k') { e.preventDefault(); openCommandPalette(); return; }
+  if (e.key === '/' && !inInput) { e.preventDefault(); document.getElementById('global-search').focus(); return; }
+  if (e.key === '[' && !inInput) { e.preventDefault(); toggleSidebar(); return; }
+  if (e.altKey) {
+    const map=['overview','flamegraph','telemetry','blockers','diff','inspector','snapshots','taskgraph','gcstats'];
+    const idx=parseInt(e.key,10)-1;
+    if(idx>=0&&idx<map.length){e.preventDefault();showPage(map[idx]);}
+  }
+});
+
+/* ============================================================
+   BOOT
+   ============================================================ */
+// Pre-fill buffers so charts aren't empty on first render
+for(let i=0;i<20;i++){
+  const f=i/19;
+  tCpu.push(20+f*15+rnd(-3,3)); tMem.push(100+f*20+rnd(-5,5)); tP99.push(30+f*20+rnd(-8,8));
+  tP50.push(10+f*8+rnd(-3,3));  tLag.push(5+f*5+rnd(-2,2));    tTime.push(Date.now()-(20-i)*2000);
+  tNetSent.push(30+f*20+rnd(-5,5)); tNetRecv.push(60+f*30+rnd(-8,8));
+  tGcPause.push(Math.random()>0.8?rnd(0,30):0);
+}
+gcTrackedObjects = 8500;
+gcTotalCollections = 42;
+updateConnList();
+
+restartTick();
+
+requestAnimationFrame(()=>{
+  renderCharts();
+  renderDiffTable();
+  renderSnapshots();
+  renderGcCharts();
+  renderNetCharts();
+});
+</script>
+</body>
+</html>
