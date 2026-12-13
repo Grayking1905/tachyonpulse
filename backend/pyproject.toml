@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tachyonpulse"
+version = "0.1.0"
+description = "Low-overhead external profiler control plane for live Python services"
+requires-python = ">=3.13"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "pydantic>=2.8",
+  "psutil>=6.0",
+  "httpx>=0.27",
+  "websockets>=13",
+  "typer>=0.12",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.24"]
+
+[project.scripts]
+tachyonpulse = "tachyonpulse.cli:app"
+
+[tool.setuptools.packages.find]
+include = ["tachyonpulse*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["../tests"]
+pythonpath = ["."]

@@ -1,0 +1,132 @@
+"""tachyonpulse processes | attach PID | dump PID | compare A.json B.json | serve"""
+from __future__ import annotations
+
+import asyncio
+import json
+from pathlib import Path
+
+import typer
+
+from .analysis.differential import diff_profiles
+from .analysis.pipeline import analyze
+from .config import Settings
+from .core.process_manager import list_python_processes, resolve_target
+from .core.runtime_validator import require_sampler
+from .errors import AppError
+from .models.profile import ProfileSnapshot
+from .models.session import parse_rate
+from .monitoring.dump_manager import render_section
+from .samplers.base import CaptureConfig
+from .samplers.tachyon import TachyonSampler
+from .analysis.normalizer import total_samples
+from .storage.profile_store import new_id
+
+app = typer.Typer(help="TachyonPulse: external sampling profiler for live Python services.",
+                  no_args_is_help=True)
+
+
+def _fail(exc: AppError) -> None:
+    typer.secho(f"{exc.code}: {exc.message}", fg=typer.colors.RED, err=True)
+    raise typer.Exit(1)
+
+
+@app.command()
+def processes() -> None:
+    """List authorized Python processes."""
+    settings = Settings.from_env()
+
+    async def go():
+        rt = await require_sampler(settings.tachyon_python)
+        return rt, await list_python_processes(settings, rt.version)
+
+    try:
+        rt, rows = asyncio.run(go())
+    except AppError as exc:
+        _fail(exc)
+    typer.echo(f"sampler: {rt.executable} (Python {rt.version})")
+    for r in rows:
+        flag = {True: "ok", False: "incompatible", None: "unverified"}[r["compatible"]]
+        typer.echo(f"{r['pid']:>7}  {r['python_version'] or '?':<10} {flag:<12} {r['cmdline'][:70]}")
+
+
+@app.command()
+def attach(pid: int, mode: str = "async", rate: str = "1khz", duration: int = typer.Option(10, min=1, max=60),
+           out: Path = typer.Option(None, help="Write the analyzed profile JSON here"),
+           threshold_ms: float = 20.0) -> None:
+    """Capture one window from PID and print the top hotspots."""
+    settings = Settings.from_env()
+    rate_hz = parse_rate(rate)
+
+    async def go():
+        rt = await require_sampler(settings.tachyon_python)
+        target = await resolve_target(pid, None, settings, rt.version)
+        res = await TachyonSampler(settings, target, rt.version).capture(
+            CaptureConfig(pid=pid, mode=mode, duration_seconds=duration, rate_hz=rate_hz))  # type: ignore[arg-type]
+        return res
+
+    try:
+        res = asyncio.run(go())
+    except AppError as exc:
+        _fail(exc)
+    snap = ProfileSnapshot(profile_id=new_id("prof"), session_id=new_id("sess"), sequence=1, provider="tachyon",
+                           pid=pid, mode=mode, measurement=res.measurement, duration_seconds=duration,  # type: ignore[arg-type]
+                           elapsed_seconds=res.elapsed_seconds, requested_sampling_rate_hz=rate_hz,
+                           total_samples=total_samples(res.stacks), captured_at=res.ended_at,
+                           runtime=res.runtime, status=res.status, stacks=res.stacks)
+    payload, _ = analyze(snap, threshold_ms)
+    typer.echo(f"{snap.total_samples} samples ({snap.status}) in {res.elapsed_seconds}s")
+    for h in payload["hotspots"][:10]:
+        typer.echo(f"  {h['self_pct']:>6}%  {h['name']}  {h['location'] or ''}")
+    for a in payload["alerts"]:
+        typer.secho(f"  potential blocker [{a['confidence']}]: {a['stack'][-1]} ~{a['estimated_observed_ms']}ms "
+                    f"cumulative", fg=typer.colors.YELLOW)
+    if out:
+        out.write_text(json.dumps({"profile": snap.model_dump(), "analysis": payload}, indent=2))
+        typer.echo(f"wrote {out}")
+
+
+@app.command()
+def dump(pid: int) -> None:
+    """Short thread + async capture (profiling.sampling has no `dump` in this build)."""
+    settings = Settings.from_env()
+
+    async def go():
+        rt = await require_sampler(settings.tachyon_python)
+        target = await resolve_target(pid, None, settings, rt.version)
+        sampler = TachyonSampler(settings, target, rt.version)
+        out = []
+        for mode, title in (("threads", "Python threads"), ("async_all", "Async tasks")):
+            res = await sampler.capture(CaptureConfig(pid=pid, mode=mode, duration_seconds=1, rate_hz=500))  # type: ignore[arg-type]
+            out.append(render_section(title, res.stacks))
+        return out
+
+    try:
+        typer.echo("\n\n".join(asyncio.run(go())))
+    except AppError as exc:
+        _fail(exc)
+
+
+@app.command()
+def compare(baseline: Path, current: Path, top: int = 10) -> None:
+    """Compare two analyzed profile JSON files written by `attach --out`."""
+    load = lambda p: ProfileSnapshot.model_validate(json.loads(p.read_text())["profile"])  # noqa: E731
+    try:
+        result = diff_profiles(load(baseline), load(current))
+    except AppError as exc:
+        _fail(exc)
+    for f in result["functions"][:top]:
+        typer.echo(f"{f['delta_pp']:+7.2f} pp  {f['baseline_pct']:5.1f}% -> {f['current_pct']:5.1f}%  {f['name']}")
+
+
+@app.command()
+def serve(host: str = "127.0.0.1", port: int = 8000, reload: bool = False) -> None:
+    """Start the API server (bind to localhost unless you know why not)."""
+    import uvicorn
+
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        typer.secho("warning: binding beyond loopback; set TACHYONPULSE_TOKEN", fg=typer.colors.YELLOW, err=True)
+    uvicorn.run("tachyonpulse.api:app", host=host, port=port, reload=reload)
+
+
+if __name__ == "__main__":
+    app()

@@ -1,0 +1,51 @@
+"""Runtime configuration, read from environment variables (prefix TACHYONPULSE_)."""
+from __future__ import annotations
+
+import os
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _default_tachyon_python() -> str:
+    """Interpreter used for `-m profiling.sampling` (must be CPython 3.15+)."""
+    scripts = "Scripts/python.exe" if sys.platform == "win32" else "bin/python"
+    candidate = REPO_ROOT / ".venv" / scripts
+    return str(candidate) if candidate.exists() else sys.executable
+
+
+def _env_int(name: str, default: int) -> int:
+    raw = os.environ.get(f"TACHYONPULSE_{name}")
+    return int(raw) if raw else default
+
+
+@dataclass(frozen=True)
+class Settings:
+    host: str = "127.0.0.1"
+    port: int = 8000
+    data_dir: Path = field(default_factory=lambda: REPO_ROOT / "data")
+    tachyon_python: str = field(default_factory=_default_tachyon_python)
+    # Optional shared secret. When set, REST needs "Authorization: Bearer <token>"
+    # and WebSockets need an {"type":"auth"} first message.
+    token: str | None = None
+    cors_origins: tuple[str, ...] = ("http://127.0.0.1:5173", "http://localhost:5173")
+    max_concurrent_captures: int = 2
+    max_session_seconds: int = 3600
+    max_artifact_bytes: int = 20 * 1024 * 1024
+    max_dumps: int = 100
+    client_queue_size: int = 8
+    allow_other_users: bool = False
+
+    @classmethod
+    def from_env(cls) -> "Settings":
+        data_dir = os.environ.get("TACHYONPULSE_DATA_DIR")
+        return cls(
+            host=os.environ.get("TACHYONPULSE_HOST", "127.0.0.1"),
+            port=_env_int("PORT", 8000),
+            data_dir=Path(data_dir) if data_dir else REPO_ROOT / "data",
+            tachyon_python=os.environ.get("TACHYONPULSE_TACHYON_PYTHON") or _default_tachyon_python(),
+            token=os.environ.get("TACHYONPULSE_TOKEN") or None,
+            max_concurrent_captures=_env_int("MAX_CONCURRENT_CAPTURES", 2),
+        )
