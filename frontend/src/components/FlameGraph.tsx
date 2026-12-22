@@ -122,7 +122,7 @@ export function FlameGraph({ root, variant = "flame", search = "", unit = "sampl
     return <div className="empty"><h3>No samples to display</h3>Start a session or open a saved profile.</div>;
   }
 
-  const crumbs = ["all", ...focus.map((l) => findByPath(root, focus.slice(0, focus.indexOf(l) + 1))?.name ?? l)];
+  const crumbs = ["all", ...focus.map((l, i) => findByPath(root, focus.slice(0, i + 1))?.name ?? l)];
 
   return (
     <div>
@@ -151,7 +151,7 @@ export function FlameGraph({ root, variant = "flame", search = "", unit = "sampl
         ))}
       </ul>
       {tip && (
-        <div className="tooltip" style={{ left: Math.min(tip.x + 14, window.innerWidth - 540), top: tip.y + 16 }}>
+        <div className="tooltip" style={{ left: Math.max(6, Math.min(tip.x + 14, window.innerWidth - 540)), top: Math.min(tip.y + 16, window.innerHeight - 160) }}>
           <b>{tip.rect.node.name}</b>
           {tip.rect.node.location && <span className="muted"> · {tip.rect.node.location}</span>}
           <div>

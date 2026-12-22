@@ -15,8 +15,8 @@ export default function LiveProfiler() {
     <Page title="Live Profiler" sub="Flame graph of the latest capture window. Widths show how often a call path was observed, not how long it ran.">
       {p.viewing && (
         <div className="banner">
-          <div style={{ flex: 1 }}>Viewing saved profile <b>#{p.viewing.sequence}</b> captured {new Date(p.viewing.captured_at).toLocaleString()}. Live updates continue in the background.</div>
-          <button className="btn small" onClick={p.closeViewing}>Back to live</button>
+          <div style={{ flex: 1 }}>Viewing window <b>#{p.viewing.sequence}</b> captured {new Date(p.viewing.captured_at).toLocaleString()}.</div>
+          {p.session && <button className="btn small" onClick={p.closeViewing}>Back to session</button>}
         </div>
       )}
       {s?.synthetic && <SyntheticBanner />}
@@ -27,7 +27,7 @@ export default function LiveProfiler() {
 
       {!s ? (
         <Empty title="Nothing captured yet">
-          Start a session from the ribbon (Home → Start) or the Overview page. The first snapshot arrives after one capture window.
+          Choose New session to start profiling. The first snapshot arrives after one capture window.
         </Empty>
       ) : (
         <>

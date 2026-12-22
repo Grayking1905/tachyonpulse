@@ -24,6 +24,22 @@ def test_health_and_settings(client):
     assert client.get("/api/settings").json()["rate_limits_hz"] == [100, 5000]
 
 
+def test_history_and_load_guards(client):
+    assert client.get("/api/history").json() == {"sessions": []}
+    assert client.get("/api/history?limit=0").status_code == 422
+    s = _start(client)
+    url = f"/api/sessions/{s['id']}/load"
+    result = {"requests": 42, "elapsed_seconds": 2, "latency_p99_ms": 70}
+    assert client.post(url, json={**result, "requests": -1}).status_code == 422
+    assert client.post(url, json=result).status_code == 409
+    row = _wait_for(lambda: client.get("/api/history").json()["sessions"])[0]
+    assert row["id"] == s["id"] and row["throughput_rps"] is None
+    assert row["synthetic"] and row["total_samples"] > 0
+    client.post(f"/api/sessions/{s['id']}/stop")
+    assert client.post(url, json=result).status_code == 409
+    assert client.post("/api/sessions/missing/load", json=result).status_code == 404
+
+
 def test_demo_session_streams_snapshots_over_websocket(client):
     s = _start(client)
     assert s["synthetic"] is True and s["pid"] is None

@@ -15,17 +15,20 @@ import httpx
 DEFAULT_MIX = ["/fast", "/fast", "/block", "/json", "/threaded", "/fix"]
 
 
-async def worker(client: httpx.AsyncClient, paths: list[str], deadline: float, out: list[float]) -> None:
+async def worker(client: httpx.AsyncClient, paths: list[str], deadline: float, out: list[float]) -> int:
     i = 0
+    errors = 0
     while time.monotonic() < deadline:
         path = paths[i % len(paths)]
         i += 1
         start = time.perf_counter()
         try:
-            await client.get(path)
+            (await client.get(path)).raise_for_status()
         except httpx.HTTPError:
+            errors += 1
             continue
         out.append((time.perf_counter() - start) * 1000)
+    return errors
 
 
 def pct(values: list[float], p: float) -> float:
@@ -35,14 +38,16 @@ def pct(values: list[float], p: float) -> float:
 
 async def run(base: str, seconds: float, concurrency: int, paths: list[str]) -> dict:
     latencies: list[float] = []
-    deadline = time.monotonic() + seconds
-    async with httpx.AsyncClient(base_url=base, timeout=10) as client:
-        await asyncio.gather(*(worker(client, paths, deadline, latencies) for _ in range(concurrency)))
+    async with httpx.AsyncClient(base_url=base, timeout=10, trust_env=False) as client:
+        start = time.monotonic()
+        errors = await asyncio.gather(*(worker(client, paths, start+seconds, latencies) for _ in range(concurrency)))
+        elapsed = time.monotonic() - start
     if not latencies:
         raise SystemExit("no successful requests")
     return {
         "requests": len(latencies),
-        "throughput_rps": round(len(latencies) / seconds, 2),
+        "errors": sum(errors),
+        "throughput_rps": round(len(latencies) / elapsed, 2),
         "mean_ms": round(statistics.fmean(latencies), 2),
         "p50_ms": round(pct(latencies, 0.50), 2),
         "p95_ms": round(pct(latencies, 0.95), 2),

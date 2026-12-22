@@ -34,7 +34,7 @@ export default function Settings() {
             {(["light", "dark", "system"] as ThemePreference[]).map((v) => (
               <label key={v} className="row">
                 <input type="radio" name="theme" checked={preference === v} onChange={() => setPreference(v)} />
-                {v === "light" ? "Light (Office white)" : v === "dark" ? "Dark (Office black)" : "Match system"}
+                {v === "light" ? "Light" : v === "dark" ? "Dark" : "Match system"}
               </label>
             ))}
           </div>

@@ -12,7 +12,7 @@ export default function AsyncInspector() {
       {!s && <Empty title="No data yet">Start a session in an async mode.</Empty>}
       {s && !t?.available && (
         <Empty title="No task markers in this capture">
-          {t?.note} Current mode: <b>{s.mode}</b>. Choose “Async: running tasks” or “Async: all tasks” on the Capture tab.
+          {t?.note} Current mode: <b>{s.mode}</b>. Choose an async mode under New session.
         </Empty>
       )}
       {s && t?.available && (

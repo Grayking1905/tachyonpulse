@@ -46,6 +46,7 @@ export function useWebSocket(path: string | null, onMessage: (m: WsMessage) => v
         armStale();
       };
       ws.onmessage = (ev) => {
+        if (closed) return;
         armStale();
         setStatus("live");
         try {

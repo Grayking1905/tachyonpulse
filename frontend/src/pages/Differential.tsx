@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import { Empty, Page } from "../components/common";
 import { FlameGraph } from "../components/FlameGraph";
@@ -11,8 +12,9 @@ const label = (p: ProfileMeta) =>
 export default function Differential() {
   const { session } = useProfiling();
   const [options, setOptions] = useState<ProfileMeta[]>([]);
-  const [base, setBase] = useState("");
-  const [cur, setCur] = useState("");
+  const [params] = useSearchParams();
+  const [base, setBase] = useState(params.get("base") ?? "");
+  const [cur, setCur] = useState(params.get("current") ?? "");
   const [result, setResult] = useState<DiffResult | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -41,6 +43,7 @@ export default function Differential() {
     }
   };
 
+  useEffect(() => { setResult(null); setErr(null); }, [base, cur]);
   const same = base && base === cur;
 
   return (

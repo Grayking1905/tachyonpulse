@@ -129,6 +129,7 @@ export interface SessionInfo {
 }
 
 export interface SessionCreate {
+  max_session_seconds?: number;
   provider: "tachyon" | "demo";
   pid?: number;
   target_create_time?: number;

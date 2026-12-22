@@ -7,7 +7,7 @@ import threading
 from pathlib import Path
 from typing import Any, Iterable
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 3
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS processes (
@@ -58,6 +58,17 @@ CREATE TABLE IF NOT EXISTS reports (
 CREATE TABLE IF NOT EXISTS audit_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL,
     target TEXT, detail TEXT
+);
+CREATE TABLE IF NOT EXISTS load_results (
+    session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+    requests INTEGER NOT NULL, elapsed_seconds REAL NOT NULL, latency_p99_ms REAL NOT NULL,
+    recorded_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS endpoint_snapshots (
+    report_id TEXT NOT NULL REFERENCES reports(id) ON DELETE CASCADE,
+    application TEXT NOT NULL, endpoint TEXT NOT NULL, requests INTEGER NOT NULL,
+    p95_ms REAL NOT NULL, server_errors INTEGER NOT NULL, severity TEXT NOT NULL,
+    anomaly REAL, PRIMARY KEY (report_id,endpoint)
 );
 """
 

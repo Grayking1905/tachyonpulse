@@ -1,134 +1,70 @@
-import { useState, type ReactNode } from "react";
-import { useTheme, type ThemePreference } from "../theme/ThemeProvider";
+import { useRef } from "react";
+import { useNavigate } from "react-router-dom";
 import { isRunning, useProfiling } from "../hooks/useProfiling";
 import { Icon } from "./Icon";
+import { ProcessSelector } from "./ProcessSelector";
+import { modeLabel } from "./common";
 import type { CaptureMode } from "../types/profile";
 
-type Tab = "home" | "capture" | "view";
-
-function Group({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="rgroup" role="group" aria-label={title}>
-      <div className="rgroup-body">{children}</div>
-      <div className="rgroup-title">{title}</div>
-    </div>
-  );
-}
-
-function Btn(props: { icon: string; label: string; onClick?: () => void; disabled?: boolean; kind?: string; pressed?: boolean; title?: string }) {
-  return (
-    <button className={`rbtn ${props.kind ?? ""}`} onClick={props.onClick} disabled={props.disabled}
-            aria-pressed={props.pressed} title={props.title ?? props.label}>
-      <Icon name={props.icon} size={22} />
-      <span>{props.label}</span>
-    </button>
-  );
-}
-
 export function Ribbon() {
-  const [tab, setTab] = useState<Tab>("home");
   const p = useProfiling();
-  const { preference, setPreference } = useTheme();
-  const running = isRunning(p.session);
-  const target = p.shown;
-  const needsPid = p.config.provider === "tachyon" && !p.config.pid;
-  const themeBtn = (v: ThemePreference, icon: string, label: string) => (
-    <Btn key={v} icon={icon} label={label} pressed={preference === v} onClick={() => setPreference(v)} />
-  );
+  const dialog = useRef<HTMLDialogElement>(null);
+  const nav = useNavigate();
+  const c = p.config;
+  const demo = c.provider === "demo";
 
-  return (
-    <>
-      <div className="tabs" role="tablist" aria-label="Ribbon tabs">
-        {(["home", "capture", "view"] as Tab[]).map((t) => (
-          <button key={t} className="tab" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
-            {t[0].toUpperCase() + t.slice(1)}
-          </button>
-        ))}
-      </div>
-      <div className="ribbon" role="tabpanel">
-        {tab === "home" && (
-          <>
-            <Group title="Session">
-              <Btn icon="play" label="Start" kind="primary" onClick={p.start} disabled={running || p.busy || needsPid}
-                   title={needsPid ? "Pick a target process on the Capture tab first" : "Start profiling"} />
-              <Btn icon="stop" label="Stop" kind="danger" onClick={p.stop} disabled={!running || p.busy} />
-            </Group>
-            <Group title="Profile">
-              <Btn icon="save" label="Save" onClick={() => void p.saveSnapshot()} disabled={!target} />
-              <Btn icon="html" label="Export HTML" onClick={() => void p.exportReport("html")} disabled={!target} />
-              <Btn icon="json" label="Export JSON" onClick={() => void p.exportReport("json")} disabled={!target} />
-            </Group>
-            <Group title="Theme">
-              {themeBtn("light", "sun", "Light")}
-              {themeBtn("dark", "moon", "Dark")}
-              {themeBtn("system", "auto", "System")}
-            </Group>
-          </>
-        )}
-        {tab === "capture" && (
-          <>
-            <Group title="Target">
-              <label className="rfield">Source
-                <select value={p.config.provider} disabled={running}
-                        onChange={(e) => p.setConfig({ provider: e.target.value as "demo" | "tachyon" })}>
-                  <option value="demo">Demo (synthetic)</option>
-                  <option value="tachyon">Real process (Tachyon)</option>
-                </select>
-              </label>
-              {p.config.provider === "demo" ? (
-                <label className="rfield">Scenario
-                  <select value={p.config.scenario} disabled={running}
-                          onChange={(e) => p.setConfig({ scenario: e.target.value as "baseline" | "regressed" })}>
-                    <option value="baseline">Baseline</option>
-                    <option value="regressed">Regressed</option>
-                  </select>
-                </label>
-              ) : (
-                <div className="rfield">PID<b style={{ color: "var(--text)", fontSize: 14 }}>{p.config.pid ?? "none selected"}</b>
-                  <span>choose on Overview</span></div>
-              )}
-            </Group>
-            <Group title="Sampling">
-              <label className="rfield">Mode
-                <select value={p.config.mode} disabled={running}
-                        onChange={(e) => p.setConfig({ mode: e.target.value as CaptureMode })}>
-                  <option value="async">Async: running tasks</option>
-                  <option value="async_all">Async: all tasks</option>
-                  <option value="threads">Threads: wall clock</option>
-                  <option value="cpu">Threads: CPU</option>
-                </select>
-              </label>
-              <label className="rfield">Rate
-                <select value={p.config.rate} disabled={running} onChange={(e) => p.setConfig({ rate: e.target.value })}>
-                  {["500hz", "1khz", "2khz"].map((r) => <option key={r} value={r}>{r}</option>)}
-                </select>
-              </label>
-              <label className="rfield">Window (s)
-                <input type="number" min={1} max={60} value={p.config.windowSeconds} disabled={running} style={{ width: 70 }}
-                       onChange={(e) => p.setConfig({ windowSeconds: Math.min(60, Math.max(1, Number(e.target.value) || 2)) })} />
-              </label>
-            </Group>
-            <Group title="Detection">
-              <label className="rfield">Blocker threshold (ms)
-                <input type="number" min={1} max={5000} value={p.config.thresholdMs} disabled={running} style={{ width: 90 }}
-                       onChange={(e) => p.setConfig({ thresholdMs: Math.max(1, Number(e.target.value) || 20) })} />
-              </label>
-            </Group>
-          </>
-        )}
-        {tab === "view" && (
-          <>
-            <Group title="Theme">
-              {themeBtn("light", "sun", "Light")}
-              {themeBtn("dark", "moon", "Dark")}
-              {themeBtn("system", "auto", "System")}
-            </Group>
-            <Group title="Live data">
-              <Btn icon="reset" label="Back to live" onClick={p.closeViewing} disabled={!p.viewing} />
-            </Group>
-          </>
-        )}
-      </div>
-    </>
-  );
+  if (isRunning(p.session)) return <button className="btn danger" disabled={p.busy} onClick={p.stop}>
+    <Icon name="stop" /> Stop session
+  </button>;
+  return <>
+    <button className="btn primary" onClick={() => dialog.current?.showModal()} disabled={!p.backendUp || p.busy}>
+      <Icon name="play" /> New session
+    </button>
+    <dialog className="capture" ref={dialog} aria-labelledby="capture-title">
+      <form className="stack" onSubmit={e => {
+        e.preventDefault();
+        dialog.current?.close();
+        nav("/live");
+        void p.start();
+      }}>
+        <div className="row between">
+          <h1 className="page-title" id="capture-title">New session</h1>
+          <button type="button" className="btn" onClick={() => dialog.current?.close()}>Cancel</button>
+        </div>
+        <div className="row">
+          {(["tachyon", "demo"] as const).map(source =>
+            <button type="button" key={source} aria-pressed={source === c.provider}
+              className={source === c.provider ? "btn selected" : "btn"}
+              onClick={() => p.setConfig({ provider: source })}>
+              {source === "demo" ? "Synthetic demo" : "Python process"}
+            </button>)}
+        </div>
+        {demo ? <label>Demo workload
+          <select value={c.scenario} onChange={e => p.setConfig({scenario: e.target.value as "baseline" | "regressed"})}>
+            <option value="baseline">Baseline</option><option value="regressed">Regressed</option>
+          </select>
+        </label> : <>
+          {!p.sampler?.ready && <div className="banner warn">{p.sampler?.detail ?? "Sampler unavailable"}</div>}
+          <ProcessSelector />
+        </>}
+        <div className="capture-fields">
+          <label>Mode<select value={c.mode} onChange={e => p.setConfig({mode:e.target.value as CaptureMode})}>
+            {Object.entries(modeLabel).map(([mode, label]) => <option key={mode} value={mode}>{label}</option>)}
+          </select></label>
+          <label>Sample rate<select value={c.rate} onChange={e => p.setConfig({rate:e.target.value})}>
+            {["500hz", "1khz", "2khz"].map(rate => <option key={rate}>{rate}</option>)}
+          </select></label>
+          <label>Window (s)<input type="number" min="1" max="60" required defaultValue={c.windowSeconds}
+            onChange={e => p.setConfig({windowSeconds:Number(e.target.value)})}/></label>
+          <label>Blocker threshold (ms)<input type="number" min="1" max="5000" required defaultValue={c.thresholdMs}
+            onChange={e => p.setConfig({thresholdMs:Number(e.target.value)})}/></label>
+          <label>Session limit (s)<input type="number" min={Math.max(2,c.windowSeconds)} max="3600" required defaultValue={c.maxSeconds}
+            onChange={e => p.setConfig({maxSeconds:Number(e.target.value)})}/></label>
+        </div>
+        <button className="btn primary" type="submit" disabled={p.busy || (!demo && (!p.sampler?.ready || !c.pid))}>
+          <Icon name="play" />{demo ? "Start demo session" : c.pid ? "Profile PID " + c.pid : "Select a process"}
+        </button>
+      </form>
+    </dialog>
+  </>;
 }

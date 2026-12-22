@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import { Empty, Page, fmtTime } from "../components/common";
 import { useProfiling } from "../hooks/useProfiling";
@@ -21,7 +22,8 @@ export default function Reports() {
   };
 
   return (
-    <Page title="Reports" sub="Standalone exports. HTML reports work offline (no scripts, no external requests) and escape every function name. JSON carries the schema version and measurement metadata.">
+    <Page title="Profile reports" sub="Export a single profiling window or reopen a previous export.">
+      <Link to="/">View application reports by endpoint →</Link>
       {err && <div className="banner err">{err}</div>}
       <section className="card">
         <h3>Export the profile on screen</h3>
