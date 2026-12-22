@@ -1,0 +1,23 @@
+.distribution {display:grid;align-items:center;grid-template-columns:38% minmax(0,1fr);gap:6%;margin-top:20px}
+.distribution svg {width:100%;max-height:185px}
+.part {display:grid;grid-template-columns:9px minmax(0,1fr) auto;align-items:center;gap:10px;line-height:29px;font-size:13px}
+.part i {height:9px;border-radius:3px}
+.part code,.finding code {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;font-size:13px}
+.part b,.finding b {font-weight:600;font-variant-numeric:tabular-nums}
+.finding {display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:center;gap:10px;padding:19px 0;border-bottom:1px solid var(--border);font-size:13px}
+.finding svg {color:var(--warning)}
+.finding code {font-weight:600;margin-bottom:4px}
+.finding + .muted,.recent .muted {margin-top:16px}
+.recent .table-wrap {margin:14px -20px 0}
+.recent table {white-space:nowrap;font-size:13px}
+.recent table.data th,.recent table.data td {padding:12px 16px;vertical-align:middle}
+.recent table.data th {background:var(--pane-alt);border-bottom-width:1px}
+.recent table.data tr > :first-child {padding-left:20px}
+.recent table.data tr > :last-child {padding-right:20px}
+.capture {position:fixed;max-width:min(92vw,760px);width:100%;color:var(--text);background:var(--pane);border:1px solid var(--border);padding:24px;border-radius:16px;box-shadow:0 20px 80px #09193340}
+.capture::backdrop {background:#06142c65}
+.capture label {display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:500;min-width:0}
+.capture-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}
+.capture .table-wrap {max-height:30vh}
+.tooltip {max-width:min(520px,94vw)}
+

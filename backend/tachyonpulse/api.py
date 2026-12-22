@@ -10,14 +10,14 @@ from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, HTMLResponse
 from pydantic import BaseModel, Field
 
 from . import __version__
 from .analysis.differential import diff_profiles
 from .analysis.pipeline import analyze
 from .config import Settings
-from .core.process_manager import list_python_processes, resolve_target
+from .core.process_manager import _current_user, list_python_processes, resolve_target
 from .core.runtime_validator import inspect_sampler, require_sampler
 from .core.session_manager import SessionManager
 from .errors import AppError, Conflict, InvalidRequest, NotFound
@@ -25,12 +25,15 @@ from .models.session import SessionCreate, SessionInfo
 from .monitoring.dump_manager import DumpManager
 from .monitoring.health_watchdog import HealthWatchdog, validate_health_url
 from .monitoring.system_metrics import ProcessMetrics
+from .monitoring import pid_http
+from .monitoring.traffic import TrafficMonitor
 from .reports.html_exporter import render_html
 from .reports.json_exporter import render_json
+from .reports.application import Recording, demo, save_recording, render_application
 from .security.authentication import check_authorization_header, token_valid
 from .storage.database import Database
 from .storage.profile_store import ProfileStore, new_id, valid_id
-from .storage.repositories import Repository
+from .storage.repositories import Repository, now_iso
 from .streaming.websocket_manager import EVENTS_CHANNEL, Hub
 
 log = logging.getLogger("tachyonpulse.api")
@@ -46,6 +49,7 @@ class AppState:
     sessions: SessionManager
     dumps: DumpManager
     watchdog: HealthWatchdog
+    traffic: TrafficMonitor
 
 
 class DiffRequest(BaseModel):
@@ -75,8 +79,31 @@ class ReportCreate(BaseModel):
     format: Literal["html", "json"] = "html"
 
 
+class ApplicationReport(BaseModel):
+    source: Literal["example", "import"]
+    recording: Recording | None = None
+
+
+class PIDProbe(BaseModel):
+    creation_time: float = Field(gt=0, allow_inf_nan=False)
+    schema_path: str = Field(default="/openapi.json", max_length=300)
+    port: int | None = Field(default=None, ge=1, le=65535)
+    paths: list[str] = Field(default_factory=list, max_length=8)
+
+
+class TrafficStart(BaseModel):
+    creation_time: float = Field(gt=0, allow_inf_nan=False)
+    duration_seconds: int = Field(default=60, ge=10, le=180)
+
+
 class SaveProfile(BaseModel):
     name: str | None = Field(default=None, max_length=80)
+
+
+class LoadResult(BaseModel):
+    requests: int = Field(gt=0, le=1_000_000_000)
+    elapsed_seconds: float = Field(gt=0.001, le=86400)
+    latency_p99_ms: float = Field(ge=0, le=86_400_000)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -95,7 +122,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         dumps = DumpManager(settings, repo)
         watchdog = HealthWatchdog(repo, dumps, hub, settings,
                                   lambda: sessions.runtime.version if sessions.runtime else None)
-        state = AppState(settings, db, repo, hub, sessions, dumps, watchdog)
+        traffic = TrafficMonitor(settings, repo)
+        state = AppState(settings, db, repo, hub, sessions, dumps, watchdog, traffic)
         app.state.tp = state
         sessions.runtime = await inspect_sampler(settings.tachyon_python)
         for row in repo.list_health_targets():  # resume persisted watchdogs
@@ -107,6 +135,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         yield
         await sessions.shutdown()
         await watchdog.shutdown()
+        await traffic.shutdown()
         db.close()
 
     app = FastAPI(title="TachyonPulse", version=__version__, lifespan=lifespan)
@@ -193,6 +222,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         for r in rows:
             r["stack"] = json.loads(r.pop("stack_json"))
         return {"alerts": rows}
+
+    @app.post("/api/sessions/{session_id}/load", status_code=201)
+    def record_load(session_id: str, result: LoadResult, state: AppState = Depends(auth)):
+        info = state.repo.get_session(session_id)
+        if not info:
+            raise NotFound("Session")
+        if info.synthetic or info.status != "completed":
+            raise Conflict("INVALID_SESSION", "Select a completed real capture")
+        state.db.execute(
+            "INSERT INTO load_results VALUES (?,?,?,?,?) ON CONFLICT(session_id) DO NOTHING",
+            (session_id, result.requests, result.elapsed_seconds, result.latency_p99_ms, now_iso()))
+        row = state.db.one("SELECT * FROM load_results WHERE session_id=?", (session_id,))
+        if not row or any(row[k] != v for k, v in result.model_dump().items()):
+            raise Conflict("LOAD_EXISTS", "This session already has a load result")
+        return row
+
+    @app.get("/api/history")
+    def history(limit: int = Query(25, ge=1, le=100), state: AppState = Depends(auth)):
+        rows = state.db.query("""
+            SELECT s.id, s.label, s.pid, s.status, s.mode, s.synthetic, p.id AS profile_id,
+                   p.captured_at, p.total_samples, p.sequence, l.requests, l.latency_p99_ms,
+                   round(l.requests / l.elapsed_seconds, 1) AS throughput_rps,
+                   (SELECT count(*) FROM alerts a WHERE a.session_id=s.id) AS alert_count
+            FROM sessions s JOIN profiles p ON p.session_id=s.id
+            LEFT JOIN load_results l ON l.session_id=s.id
+            WHERE p.sequence=(SELECT max(sequence) FROM profiles WHERE session_id=s.id)
+            ORDER BY p.captured_at DESC LIMIT ?""", (limit,))
+        return {"sessions": rows}
 
     @app.get("/api/sessions/{session_id}/metrics")
     async def session_metrics(session_id: str, state: AppState = Depends(auth)):
@@ -302,8 +359,86 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise NotFound("Health target")
 
     # ------------------------------------------------------------------- reports
+    example_lock = asyncio.Lock()
+    probing: set[str] = set()
+
+    def traffic_auth(request: Request, state: AppState = Depends(auth)):
+        origin = request.headers.get("origin")
+        if (not request.client or request.client.host not in {"127.0.0.1", "::1"}
+                or request.url.hostname not in {"localhost", "127.0.0.1", "::1"}
+                or (origin and origin not in state.settings.cors_origins)):
+            raise AppError("TRAFFIC_LOCAL_ONLY", "Traffic attachment is available from the local dashboard.", 403)
+        return state
+
+    @app.post("/api/processes/{pid}/traffic", status_code=202)
+    async def start_traffic(pid: int, req: TrafficStart, state: AppState = Depends(traffic_auth)):
+        target = await resolve_target(pid, req.creation_time, state.settings, None)
+        if not target.username or target.username != await asyncio.to_thread(_current_user):
+            raise AppError("ATTACH_DENIED", "Traffic attachment requires a worker owned by the current user.", 403)
+        if not await asyncio.to_thread(pid_http.sockets, target):
+            raise InvalidRequest("Select the Python worker that owns the local HTTP listener.")
+        runtime = state.sessions.runtime
+        return state.traffic.start(target, req.duration_seconds, runtime.version if runtime else None)
+
+    @app.get("/api/traffic")
+    async def list_traffic(state: AppState = Depends(traffic_auth)):
+        return {"recordings": [item.response(include_reports=False) for item in reversed(state.traffic.sessions.values())]}
+
+    @app.get("/api/traffic/{identifier}")
+    async def get_traffic(identifier: str, state: AppState = Depends(traffic_auth)):
+        return state.traffic.get(identifier).response()
+
+    @app.post("/api/traffic/{identifier}/stop")
+    async def stop_traffic(identifier: str, state: AppState = Depends(traffic_auth)):
+        session = state.traffic.get(identifier)
+        session.request_stop()
+        return session.response()
+
+    @app.post("/api/processes/{pid}/routes")
+    async def discover_pid_routes(pid: int, req: PIDProbe, state: AppState = Depends(auth)):
+        runtime = state.sessions.runtime
+        target = await resolve_target(pid, req.creation_time, state.settings, runtime.version if runtime else None)
+        ports = await asyncio.to_thread(pid_http.sockets, target)
+        if not ports:
+            raise InvalidRequest("This PID has no visible IPv4 loopback listener. Select the server worker PID.")
+        candidates = [req.port] if req.port else ports[:4]
+        async with pid_http.client() as http:
+            for port in candidates:
+                try:
+                    catalog = await pid_http.read_catalog(http, target, port, req.schema_path)
+                    return {**catalog, "ports": ports}
+                except InvalidRequest:
+                    if req.port:
+                        raise
+        raise InvalidRequest(f"No OpenAPI document found on ports {ports[:4]}. Enter the server port and schema path if customized.")
+
+    @app.post("/api/processes/{pid}/probe", status_code=201)
+    async def probe_pid_routes(pid: int, req: PIDProbe, state: AppState = Depends(auth)):
+        if not req.port or not req.paths or any(not pid_http.local_path(path) for path in req.paths):
+            raise InvalidRequest("Select a port and up to eight probe routes.")
+        target = await resolve_target(pid, req.creation_time, state.settings, None)
+        if target.identity in probing:
+            raise Conflict("PROBE_ACTIVE", "A probe is already running for this process.")
+        probing.add(target.identity)
+        try:
+            recording = await pid_http.capture(target, req.port, req.schema_path, req.paths)
+            return await asyncio.to_thread(save_recording, state.repo, recording, "pid_probe")
+        finally:
+            probing.discard(target.identity)
+
     @app.post("/api/reports", status_code=201)
-    async def create_report(req: ReportCreate, state: AppState = Depends(auth)):
+    async def create_report(req: ReportCreate | ApplicationReport, state: AppState = Depends(auth)):
+        if isinstance(req, ApplicationReport):
+            if req.source == "example":
+                if example_lock.locked():
+                    raise Conflict("EXAMPLE_ACTIVE", "An example is already running")
+                async with example_lock:
+                    recording = await demo(state.settings.tachyon_python)
+            else:
+                recording = req.recording
+                if recording is None:
+                    raise InvalidRequest("Choose a recording")
+            return await asyncio.to_thread(save_recording, state.repo, recording, req.source)
         snap = await _load(state, req.profile_id)
         payload, _ = await asyncio.to_thread(analyze, snap, await _threshold(state, snap.session_id))
         rid = new_id("rept")
@@ -317,11 +452,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"id": rid, "format": req.format, "download_url": f"/api/reports/{rid}"}
 
     @app.get("/api/reports")
-    async def list_reports(state: AppState = Depends(auth)):
-        return {"reports": await asyncio.to_thread(state.repo.list_reports)}
+    def list_reports(kind: Literal["profiles","applications"] = "profiles", state: AppState = Depends(auth)):
+        if kind == "applications":
+            return {"reports": state.db.query("""
+                SELECT r.id, r.created_at, e.application, count(*) AS endpoints,
+                       sum(e.requests) AS requests, sum(e.server_errors) AS errors
+                FROM reports r JOIN endpoint_snapshots e ON r.id=e.report_id
+                GROUP BY r.id, r.created_at, e.application ORDER BY r.created_at DESC LIMIT 200""")}
+        return {"reports": state.db.query("SELECT * FROM reports WHERE id NOT LIKE 'app_%' ORDER BY created_at DESC LIMIT 200")}
 
     @app.get("/api/reports/{rid}")
-    async def get_report(rid: str, state: AppState = Depends(auth)):
+    async def get_report(rid: str, export: Literal["html","json"] | None = None, state: AppState = Depends(auth)):
         row = await asyncio.to_thread(state.db.one, "SELECT * FROM reports WHERE id=?", (rid,)) \
             if valid_id(rid) else None
         if row is None:
@@ -332,6 +473,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise NotFound("Report")
         headers = {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
                    "X-Content-Type-Options": "nosniff"}
+        if rid.startswith("app_") and export == "html":
+            html = await asyncio.to_thread(lambda: render_application(json.loads(path.read_bytes())))
+            return HTMLResponse(html, headers={**headers, "Content-Disposition": f'attachment; filename="{rid}.html"'})
         return FileResponse(path, media_type="text/html" if suffix == ".html" else "application/json",
                             filename=f"tachyonpulse-{rid}{suffix}", headers=headers)
 

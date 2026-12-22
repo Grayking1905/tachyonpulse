@@ -76,14 +76,20 @@ class SessionManager:
             scenario=req.scenario if req.provider == "demo" else None)
         process_id = None
         if target:
-            process_id = await asyncio.to_thread(self.repo.upsert_process, target.pid, target.create_time,
-                                                 target.exe, target.python_version)
+            # Reserve before the first await so simultaneous starts cannot both win.
             self._targets[target.identity] = info.id
             self._session_target[info.id] = target.identity
             self._real_active += 1
-        await asyncio.to_thread(self.repo.create_session, info, process_id)
-        await asyncio.to_thread(self.repo.audit, actor, "session_start", info.id,
-                                f"{req.provider} pid={info.pid} mode={req.mode}")
+        try:
+            if target:
+                process_id = await asyncio.to_thread(self.repo.upsert_process, target.pid, target.create_time,
+                                                     target.exe, target.python_version)
+            await asyncio.to_thread(self.repo.create_session, info, process_id)
+            await asyncio.to_thread(self.repo.audit, actor, "session_start", info.id,
+                                    f"{req.provider} pid={info.pid} mode={req.mode}")
+        except BaseException:
+            self._release(info.id)
+            raise
         self._tasks[info.id] = asyncio.create_task(self._run(info, sampler, target), name=info.id)
         return info
 
@@ -129,12 +135,12 @@ class SessionManager:
                     requested_sampling_rate_hz=info.sampling_rate_hz, total_samples=total_samples(result.stacks),
                     captured_at=result.ended_at, runtime=result.runtime, status=result.status,
                     stacks=result.stacks)
-                payload, alerts = await asyncio.to_thread(analyze, snap, info.blocker_threshold_ms)
-                payload["metrics"] = metrics.sample()
-                payload["diagnostics"] = result.diagnostics
+                snap.metrics = metrics.sample()
+                snap.diagnostics = result.diagnostics
                 now = time.monotonic()
-                payload["refresh_gap_seconds"] = round(now - last_t, 2) if last_t else None
+                snap.refresh_gap_seconds = round(now - last_t, 2) if last_t else None
                 last_t = now
+                payload, alerts = await asyncio.to_thread(analyze, snap, info.blocker_threshold_ms)
                 await asyncio.to_thread(self.repo.add_profile, snap)
                 if alerts:
                     await asyncio.to_thread(self.repo.add_alerts, sid, snap.profile_id, alerts)
@@ -152,15 +158,20 @@ class SessionManager:
             await asyncio.shield(self._finish(sid, status, code, reason))
 
     async def _finish(self, sid: str, status: str, code: str | None, reason: str | None) -> None:
-        await asyncio.to_thread(self.repo.update_session, sid, status=status, failure_code=code,
-                                failure_reason=reason, ended_at=now_iso())
+        try:
+            await asyncio.to_thread(self.repo.update_session, sid, status=status, failure_code=code,
+                                    failure_reason=reason, ended_at=now_iso())
+        finally:
+            self._release(sid)
+        self.hub.publish(sid, "session_stopped", {"status": status, "failure_code": code, "reason": reason},
+                         session_id=sid)
+
+    def _release(self, sid: str) -> None:
         identity = self._session_target.pop(sid, None)
         if identity:
             self._targets.pop(identity, None)
             self._real_active = max(0, self._real_active - 1)
         self._tasks.pop(sid, None)
-        self.hub.publish(sid, "session_stopped", {"status": status, "failure_code": code, "reason": reason},
-                         session_id=sid)
 
     # ---- stop / query
     async def stop(self, sid: str, actor: str = "local") -> SessionInfo:

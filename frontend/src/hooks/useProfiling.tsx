@@ -14,6 +14,7 @@ export interface CaptureConfig {
   mode: SessionCreate["mode"];
   rate: string;
   windowSeconds: number;
+  maxSeconds: number;
   thresholdMs: number;
   scenario: "baseline" | "regressed";
   confirmUnverified: boolean;
@@ -62,7 +63,7 @@ interface Ctx {
 const CONFIG_KEY = "tp_config";
 const DEFAULT: CaptureConfig = {
   provider: "demo", pid: null, createTime: null, mode: "async", rate: "1khz", windowSeconds: 2,
-  thresholdMs: 20, scenario: "baseline", confirmUnverified: false,
+  maxSeconds: 300, thresholdMs: 20, scenario: "baseline", confirmUnverified: false,
 };
 const HISTORY_MAX = 90;
 
@@ -125,15 +126,25 @@ export function ProfilingProvider({ children }: { children: ReactNode }) {
   // A page reload must not orphan a session that is still running server-side: resume the newest one.
   // The hub replays the latest snapshot on subscribe, so the UI repopulates without extra calls.
   const resumed = useRef(false);
+  const selection = useRef(0);
   useEffect(() => {
     if (!backendUp || resumed.current) return;
     resumed.current = true;
+    const initial = selection.current;
     api.get<{ sessions: SessionInfo[] }>("/api/sessions?limit=10")
-      .then((r) => {
-        const active = r.sessions.find((s) => s.status === "running");
-        if (active) setSession((cur) => cur ?? active);
+      .then(async (r) => {
+        if (initial !== selection.current) return;
+        const active = r.sessions.find(isRunning);
+        if (active) setSession(active);
+        const requested = new URLSearchParams(location.search).get("profile");
+        if (active && !requested) return;
+        const id = requested || (await api.get<{ sessions: { profile_id: string }[] }>("/api/history?limit=1")).sessions[0]?.profile_id;
+        if (!id) return;
+        if (!/^prof_[a-f0-9]{12}$/.test(id)) throw new Error("Invalid profile link");
+        const snap = await api.get<SnapshotData>(`/api/profiles/${id}/analysis`);
+        if (initial === selection.current) setViewing(snap);
       })
-      .catch(() => undefined);
+      .catch((e) => { if (initial === selection.current) setError(errorMessage(e)); });
   }, [backendUp]);
 
   const absorb = useCallback((snap: SnapshotData) => {
@@ -187,11 +198,13 @@ export function ProfilingProvider({ children }: { children: ReactNode }) {
   }, [pushToast]));
 
   const start = useCallback(async () => {
+    selection.current++;
     setBusy(true);
     setError(null);
     try {
       const body: SessionCreate = {
         provider: config.provider, mode: config.mode, duration_seconds: config.windowSeconds,
+        max_session_seconds: config.maxSeconds,
         sampling_rate: config.rate, blocker_threshold_ms: config.thresholdMs,
         ...(config.provider === "demo" ? { scenario: config.scenario } : {
           pid: config.pid ?? undefined, target_create_time: config.createTime ?? undefined,
@@ -220,8 +233,10 @@ export function ProfilingProvider({ children }: { children: ReactNode }) {
   }, [session]);
 
   const openProfile = useCallback(async (profileId: string) => {
+    const request = ++selection.current;
     try {
-      setViewing(await api.get<SnapshotData>(`/api/profiles/${profileId}/analysis`));
+      const snap = await api.get<SnapshotData>(`/api/profiles/${profileId}/analysis`);
+      if (request === selection.current) setViewing(snap);
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -251,7 +266,7 @@ export function ProfilingProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Ctx>(() => ({
     config, setConfig, sampler, backendUp, session, live, viewing, shown: viewing ?? live,
-    openProfile, closeViewing: () => setViewing(null), alerts, history, conn, eventsConn, busy, error,
+    openProfile, closeViewing: () => { selection.current++; setViewing(null); }, alerts, history, conn, eventsConn, busy, error,
     clearError: () => setError(null), lastUpdate, dumpTick, toasts, dismissToast, start, stop,
     saveSnapshot, exportReport, refreshHealth,
   }), [config, setConfig, sampler, backendUp, session, live, viewing, openProfile, alerts, history, conn,

@@ -38,3 +38,6 @@ class ProfileSnapshot(BaseModel):
     count_unit: str = "samples"
     status: Literal["complete", "partial", "empty"] = "complete"
     stacks: list[StackRecord]
+    metrics: dict | None = None
+    diagnostics: list[str] = Field(default_factory=list)
+    refresh_gap_seconds: float | None = None

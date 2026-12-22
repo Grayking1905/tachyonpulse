@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, errorMessage } from "../api/client";
 import { Empty, Page, fmtTime } from "../components/common";
 import { useProfiling } from "../hooks/useProfiling";
+import { ProcessSelector } from "../components/ProcessSelector";
 import type { DumpRecord, HealthTarget } from "../types/profile";
 
 export default function HungSnapshots() {
@@ -52,7 +53,8 @@ export default function HungSnapshots() {
       <div className="grid cols-2">
         <section className="card">
           <h3>Manual dump</h3>
-          <p className="muted small">Target: {pid ? <b>PID {pid}</b> : "none. Pick a real process on the Overview page."}</p>
+          <p className="muted small">Target: {pid ? <b>PID {pid}</b> : "No process selected"}</p>
+          <details style={{marginBottom:12}}><summary>Choose a Python process</summary><ProcessSelector /></details>
           <button className="btn primary" onClick={dumpNow} disabled={!pid || busy}>{busy ? "Capturing (~3 s)…" : "Capture dump now"}</button>
           <p className="muted small">Sampling is non-blocking: the target is never paused. If it exits or resists inspection, the dump is recorded as partial or failed.</p>
         </section>

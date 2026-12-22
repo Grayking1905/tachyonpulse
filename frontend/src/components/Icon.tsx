@@ -1,5 +1,9 @@
 // Small stroke icon set (16x16 grid), drawn to sit well beside Office-style labels.
 const PATHS: Record<string, string> = {
+  chart: "M2 2v12h12M5 11V8M9 11V3M13 11V6",
+  menu: "M2 4h12M2 8h12M2 12h12",
+  down: "M8 2v8m-4-4 4 4 4-4M2 11v3h12v-3",
+  upload: "M8 11V2M4 6l4-4 4 4M2 11v3h12v-3",
   home: "M2 8l6-5 6 5M4 7v6h3V9h2v4h3V7",
   pulse: "M1 8h3l2-5 3 10 2-5h4",
   flame: "M8 1c1 3 4 4 4 8a4 4 0 0 1-8 0c0-2 1-3 2-4 0 2 1 2 2 1 0-2-1-3 0-5z",

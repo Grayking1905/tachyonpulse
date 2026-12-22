@@ -13,3 +13,5 @@ data/*
 
 # local config
 .env
+.schema-check/
+*.tsbuildinfo

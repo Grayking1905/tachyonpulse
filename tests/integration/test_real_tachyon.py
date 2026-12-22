@@ -70,6 +70,14 @@ def test_real_attach_finds_hidden_blocker_and_target_survives(target, tmp_path):
         dup = c.post("/api/sessions", json={"pid": pid, "mode": "async"})
         assert dup.status_code == 409 and dup.json()["error"]["code"] == "SESSION_ACTIVE"
         assert c.post(f"/api/sessions/{sid}/stop").json()["status"] == "completed"
+        assert analysis["metrics"]["rss_bytes"] > 0
+        result = {"requests": 48, "elapsed_seconds": 3, "latency_p99_ms": 90.1}
+        url = f"/api/sessions/{sid}/load"
+        assert c.post(url, json=result).status_code == 201
+        assert c.post(url, json=result).status_code == 201
+        assert c.post(url, json={**result, "requests": 3}).status_code == 409
+        row = c.get("/api/history").json()["sessions"][0]
+        assert row["latency_p99_ms"] == 90.1 and row["throughput_rps"] == 16
         dump = c.post("/api/dumps", json={"pid": pid, "reason": "test"}).json()
         assert dump["status"] in ("complete", "partial") and "thread" in c.get(f"/api/dumps/{dump['id']}").json()["text"]
     t.join()
