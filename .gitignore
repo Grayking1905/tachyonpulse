@@ -15,3 +15,7 @@ data/*
 .env
 .schema-check/
 *.tsbuildinfo
+
+# agent notes and skills (local only)
+.agents/
+AGENTS.md
