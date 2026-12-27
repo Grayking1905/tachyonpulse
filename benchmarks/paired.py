@@ -18,7 +18,7 @@ from load_test import run
 import asyncio
 
 
-def audit(count, seconds, rate, mode, work):
+def audit(count, seconds, rate, mode, work, paths):
     base = "http://127.0.0.1:8767"
     for _ in range(100):
         try:
@@ -29,7 +29,6 @@ def audit(count, seconds, rate, mode, work):
     else:
         raise RuntimeError("Target unavailable")
     assert pid in [work.pid, *(p.pid for p in work.children(recursive=True))]
-    paths = ["/fast", "/threaded", "/block", "/fast"]
     rows = []
     with tempfile.TemporaryDirectory() as tmp, TestClient(create_app(Settings(data_dir=Path(tmp)))) as c:
         runtime = c.get("/api/health").json()["sampler"]
@@ -67,14 +66,16 @@ if __name__ == "__main__":
     parser.add_argument("--seconds", type=int, default=6)
     parser.add_argument("--rate", type=int, default=1000)
     parser.add_argument("--mode", choices=["threads","async"], default="async")
+    parser.add_argument("--paths", nargs="+", default=["/fast", "/threaded", "/block", "/fast"])
+    parser.add_argument("--out", type=Path, help="Result file (default: benchmarks/results/<mode>-<rate>.json)")
     args = parser.parse_args()
     work = psutil.Popen([Settings.from_env().tachyon_python, "-m", "uvicorn", "demo_target.app:app",
                          "--host", "127.0.0.1", "--port", "8767", "--loop", "asyncio",
                          "--log-level", "warning"], cwd=REPO_ROOT)
     try:
-        result = audit(args.pairs, args.seconds, args.rate, args.mode, work)
-        path = REPO_ROOT / "benchmarks" / "results" / f"{args.mode}-{args.rate}.json"
-        path.parent.mkdir(exist_ok=True)
+        result = audit(args.pairs, args.seconds, args.rate, args.mode, work, args.paths)
+        path = args.out or REPO_ROOT / "benchmarks" / "results" / f"{args.mode}-{args.rate}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(result, indent=2))
         print(result["median_overhead_pct"], result["bootstrap95_pct"])
     finally:
