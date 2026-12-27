@@ -1,0 +1,76 @@
+{
+  "seconds": 10.0,
+  "concurrency": 8,
+  "routes": [
+    {
+      "route": "/fast",
+      "requests": 3302,
+      "errors": 0,
+      "throughput_rps": 329.44,
+      "mean_ms": 24.1,
+      "p50_ms": 21.71,
+      "p95_ms": 39.7,
+      "p99_ms": 61.62
+    },
+    {
+      "route": "/fix",
+      "requests": 1177,
+      "errors": 0,
+      "throughput_rps": 117.14,
+      "mean_ms": 68.09,
+      "p50_ms": 65.3,
+      "p95_ms": 82.57,
+      "p99_ms": 90.4
+    },
+    {
+      "route": "/threaded",
+      "requests": 1457,
+      "errors": 0,
+      "throughput_rps": 144.94,
+      "mean_ms": 55.06,
+      "p50_ms": 54.52,
+      "p95_ms": 57.64,
+      "p99_ms": 66.81
+    },
+    {
+      "route": "/block",
+      "requests": 201,
+      "errors": 0,
+      "throughput_rps": 19.34,
+      "mean_ms": 410.36,
+      "p50_ms": 412.4,
+      "p95_ms": 427.93,
+      "p99_ms": 442.97
+    },
+    {
+      "route": "/json",
+      "requests": 406,
+      "errors": 0,
+      "throughput_rps": 39.9,
+      "mean_ms": 199.2,
+      "p50_ms": 199.13,
+      "p95_ms": 214.93,
+      "p99_ms": 225.86
+    },
+    {
+      "route": "/cpu",
+      "requests": 114,
+      "errors": 0,
+      "throughput_rps": 10.66,
+      "mean_ms": 738.72,
+      "p50_ms": 728.15,
+      "p95_ms": 863.83,
+      "p99_ms": 865.99
+    },
+    {
+      "route": "/leak",
+      "requests": 3221,
+      "errors": 0,
+      "throughput_rps": 321.65,
+      "mean_ms": 24.84,
+      "p50_ms": 20.95,
+      "p95_ms": 25.7,
+      "p99_ms": 30.98
+    }
+  ]
+}

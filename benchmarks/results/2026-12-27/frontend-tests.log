@@ -1,0 +1,64 @@
+
+ RUN  v5.1.2 C:/Users/shriv/Desktop/tachyonpulse/frontend
+
+PASS src/pages/ApplicationReport.test.tsx > loads persisted reports and filters priorities, paths and requests 246ms
+PASS src/pages/ApplicationReport.test.tsx > downloads the chosen report as HTML 34ms
+PASS src/pages/Differential.test.tsx > <Differential> > needs two different profiles 187ms
+PASS src/pages/Differential.test.tsx > <Differential> > takes the pair from the URL and shows the server error 60ms
+PASS src/hooks/useProfiling.test.tsx > useProfiling > resumes a session that is still running after a reload 98ms
+PASS src/hooks/useProfiling.test.tsx > useProfiling > merges the same alert across windows and records metrics 80ms
+PASS src/pages/Overview.test.tsx > pairs the same process and opens the requested stored profile 160ms
+PASS src/pages/Overview.test.tsx > offers a first capture with an empty history 8ms
+PASS src/hooks/useProfiling.test.tsx > useProfiling > shows the reason when a session fails 81ms
+PASS src/hooks/useProfiling.test.tsx > useProfiling > ignores a corrupt saved configuration 85ms
+PASS src/hooks/useProfiling.test.tsx > useProfiling > treats only live states as running 1ms
+PASS src/components/common.test.tsx > shared formatting > formats null bytes 2ms
+PASS src/components/common.test.tsx > shared formatting > formats undefined bytes 0ms
+PASS src/components/common.test.tsx > shared formatting > formats 2097152 bytes 0ms
+PASS src/components/common.test.tsx > shared formatting > formats 3221225472 bytes 0ms
+PASS src/components/common.test.tsx > shared formatting > does not invent a time 0ms
+PASS src/components/common.test.tsx > shared formatting > names the measurement in units 0ms
+PASS src/components/common.test.tsx > <HotspotTable> > has an empty state 32ms
+PASS src/components/common.test.tsx > <HotspotTable> > lists functions with their share 33ms
+PASS src/components/flame.test.tsx > flame layout > allocates width proportional to value and children never overflow 3ms
+PASS src/components/flame.test.tsx > flame layout > rescales diff children whose widths exceed the parent 1ms
+PASS src/components/flame.test.tsx > flame layout > skips sub-pixel frames and respects the rect cap 3ms
+PASS src/components/flame.test.tsx > flame layout > zooms into a path and finds nodes 1ms
+PASS src/components/flame.test.tsx > flame layout > matches names and locations case-insensitively 1ms
+PASS src/components/flame.test.tsx > flame layout > buckets signed diff changes with a neutral band 0ms
+PASS src/components/flame.test.tsx > <FlameGraph> > renders an accessible chart with one group per visible frame 105ms
+PASS src/components/flame.test.tsx > <FlameGraph> > shows an explicit empty state instead of a blank chart 6ms
+PASS src/components/flame.test.tsx > <FlameGraph> > highlights search matches and dims the rest 12ms
+PASS src/components/flame.test.tsx > <FlameGraph> > colours diff nodes by signed change 11ms
+PASS src/theme/theme.test.tsx > theme > toggles light/dark, persists the choice and sets data-theme 87ms
+PASS src/theme/theme.test.tsx > theme > restores a saved preference on load 7ms
+PASS src/theme/theme.test.tsx > theme > ignores corrupt stored values 9ms
+PASS src/hooks/useWebSocket.test.tsx > useWebSocket > stays idle without a path 39ms
+PASS src/hooks/useWebSocket.test.tsx > useWebSocket > authenticates in the first message, not in the URL 12ms
+PASS src/hooks/useWebSocket.test.tsx > useWebSocket > delivers messages but not heartbeats or malformed frames 9ms
+PASS src/hooks/useWebSocket.test.tsx > useWebSocket > goes stale after 40 s of silence 6ms
+PASS src/hooks/useWebSocket.test.tsx > useWebSocket > reconnects with growing backoff 7ms
+PASS src/hooks/useWebSocket.test.tsx > useWebSocket > does not retry after close code 4401 4ms
+PASS src/hooks/useWebSocket.test.tsx > useWebSocket > does not retry after close code 4403 3ms
+PASS src/hooks/useWebSocket.test.tsx > useWebSocket > does not retry after close code 4404 3ms
+PASS src/hooks/useWebSocket.test.tsx > useWebSocket > closes on unmount and does not come back 6ms
+PASS src/api/client.test.ts > api client > sends the token as a header and never in the URL 12ms
+PASS src/api/client.test.ts > api client > omits the header once the token is cleared 1ms
+PASS src/api/client.test.ts > api client > posts an empty object when there is no body 1ms
+PASS src/api/client.test.ts > api client > returns undefined for 204 1ms
+PASS src/api/client.test.ts > api client > maps a 409 response to a typed error 1ms
+PASS src/api/client.test.ts > api client > maps a 422 response to a typed error 1ms
+PASS src/api/client.test.ts > api client > maps a 500 response to a typed error 1ms
+PASS src/api/client.test.ts > api client > reports an unreachable backend 1ms
+PASS src/api/client.test.ts > api client > formats errors for display 0ms
+PASS src/api/client.test.ts > api client > fails a download without creating a link 8ms
+
+ Test Files  9 passed (9)
+      Tests  51 passed (51)
+   Start at  23:47:40
+   Duration  20.10s (environment 75%, setup 17%, tests 4%, import 2%, transform 1%, worker 1%)
+
+Environment  jsdom was created 9 times · 25.41s total, 75% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+

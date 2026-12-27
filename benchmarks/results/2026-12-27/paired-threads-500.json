@@ -1,0 +1,242 @@
+{
+  "os": "Windows-11-10.0.26300-SP0",
+  "cores": 8,
+  "runtime": "3.15.0",
+  "rate_hz": 500,
+  "mode": "threads",
+  "concurrency": 4,
+  "seconds": 6,
+  "routes": [
+    "/fast",
+    "/threaded",
+    "/block",
+    "/fast"
+  ],
+  "trials": [
+    {
+      "baseline": {
+        "requests": 318,
+        "errors": 0,
+        "throughput_rps": 51.8,
+        "mean_ms": 76.56,
+        "p50_ms": 66.22,
+        "p95_ms": 167.97,
+        "p99_ms": 174.83
+      },
+      "profiled": {
+        "requests": 329,
+        "errors": 0,
+        "throughput_rps": 54.53,
+        "mean_ms": 73.3,
+        "p50_ms": 64.51,
+        "p95_ms": 159.34,
+        "p99_ms": 162.11,
+        "samples": 9690
+      },
+      "overhead_pct": -5.270270270270272
+    },
+    {
+      "profiled": {
+        "requests": 329,
+        "errors": 0,
+        "throughput_rps": 54.44,
+        "mean_ms": 73.43,
+        "p50_ms": 65.22,
+        "p95_ms": 159.39,
+        "p99_ms": 166.69,
+        "samples": 9695
+      },
+      "baseline": {
+        "requests": 319,
+        "errors": 0,
+        "throughput_rps": 52.34,
+        "mean_ms": 76.13,
+        "p50_ms": 64.73,
+        "p95_ms": 164.97,
+        "p99_ms": 183.39
+      },
+      "overhead_pct": -4.012227741688945
+    },
+    {
+      "baseline": {
+        "requests": 319,
+        "errors": 0,
+        "throughput_rps": 52.08,
+        "mean_ms": 76.65,
+        "p50_ms": 65.06,
+        "p95_ms": 166.22,
+        "p99_ms": 179.67
+      },
+      "profiled": {
+        "requests": 331,
+        "errors": 0,
+        "throughput_rps": 54.59,
+        "mean_ms": 73.06,
+        "p50_ms": 63.69,
+        "p95_ms": 159.52,
+        "p99_ms": 162.32,
+        "samples": 9660
+      },
+      "overhead_pct": -4.81950844854071
+    },
+    {
+      "profiled": {
+        "requests": 333,
+        "errors": 0,
+        "throughput_rps": 54.28,
+        "mean_ms": 73.06,
+        "p50_ms": 62.86,
+        "p95_ms": 159.7,
+        "p99_ms": 171.33,
+        "samples": 9715
+      },
+      "baseline": {
+        "requests": 334,
+        "errors": 0,
+        "throughput_rps": 54.71,
+        "mean_ms": 72.97,
+        "p50_ms": 62.75,
+        "p95_ms": 158.58,
+        "p99_ms": 165.02
+      },
+      "overhead_pct": 0.7859623469201216
+    },
+    {
+      "baseline": {
+        "requests": 333,
+        "errors": 0,
+        "throughput_rps": 54.51,
+        "mean_ms": 72.74,
+        "p50_ms": 58.23,
+        "p95_ms": 158.43,
+        "p99_ms": 162.63
+      },
+      "profiled": {
+        "requests": 335,
+        "errors": 0,
+        "throughput_rps": 55.05,
+        "mean_ms": 72.36,
+        "p50_ms": 59.12,
+        "p95_ms": 158.73,
+        "p99_ms": 165.29,
+        "samples": 9785
+      },
+      "overhead_pct": -0.9906439185470628
+    },
+    {
+      "profiled": {
+        "requests": 333,
+        "errors": 0,
+        "throughput_rps": 54.41,
+        "mean_ms": 72.86,
+        "p50_ms": 60.48,
+        "p95_ms": 159.13,
+        "p99_ms": 163.29,
+        "samples": 9720
+      },
+      "baseline": {
+        "requests": 324,
+        "errors": 0,
+        "throughput_rps": 53.51,
+        "mean_ms": 74.33,
+        "p50_ms": 65.43,
+        "p95_ms": 162.69,
+        "p99_ms": 166.01
+      },
+      "overhead_pct": -1.6819286114744925
+    },
+    {
+      "baseline": {
+        "requests": 319,
+        "errors": 0,
+        "throughput_rps": 52.73,
+        "mean_ms": 75.77,
+        "p50_ms": 62.71,
+        "p95_ms": 166.02,
+        "p99_ms": 210.88
+      },
+      "profiled": {
+        "requests": 333,
+        "errors": 0,
+        "throughput_rps": 54.25,
+        "mean_ms": 72.93,
+        "p50_ms": 60.65,
+        "p95_ms": 160.87,
+        "p99_ms": 169.89,
+        "samples": 9745
+      },
+      "overhead_pct": -2.8826095201972324
+    },
+    {
+      "profiled": {
+        "requests": 329,
+        "errors": 0,
+        "throughput_rps": 54.52,
+        "mean_ms": 73.32,
+        "p50_ms": 62.34,
+        "p95_ms": 159.68,
+        "p99_ms": 203.75,
+        "samples": 9790
+      },
+      "baseline": {
+        "requests": 317,
+        "errors": 0,
+        "throughput_rps": 51.66,
+        "mean_ms": 77.36,
+        "p50_ms": 64.84,
+        "p95_ms": 166.28,
+        "p99_ms": 213.04
+      },
+      "overhead_pct": -5.536198219125055
+    },
+    {
+      "baseline": {
+        "requests": 320,
+        "errors": 0,
+        "throughput_rps": 52.94,
+        "mean_ms": 75.44,
+        "p50_ms": 62.68,
+        "p95_ms": 166.51,
+        "p99_ms": 210.53
+      },
+      "profiled": {
+        "requests": 329,
+        "errors": 0,
+        "throughput_rps": 54.67,
+        "mean_ms": 73.12,
+        "p50_ms": 62.44,
+        "p95_ms": 158.8,
+        "p99_ms": 171.55,
+        "samples": 9770
+      },
+      "overhead_pct": -3.267850396675498
+    },
+    {
+      "profiled": {
+        "requests": 333,
+        "errors": 0,
+        "throughput_rps": 54.22,
+        "mean_ms": 73.12,
+        "p50_ms": 63.39,
+        "p95_ms": 160.14,
+        "p99_ms": 161.88,
+        "samples": 9700
+      },
+      "baseline": {
+        "requests": 319,
+        "errors": 0,
+        "throughput_rps": 52.27,
+        "mean_ms": 76.44,
+        "p50_ms": 65.37,
+        "p95_ms": 164.58,
+        "p99_ms": 181.21
+      },
+      "overhead_pct": -3.730629424143861
+    }
+  ],
+  "median_overhead_pct": -3.4992399104096794,
+  "bootstrap95_pct": [
+    -4.81950844854071,
+    -1.6819286114744925
+  ]
+}

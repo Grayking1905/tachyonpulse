@@ -1,0 +1,228 @@
+{
+  "kind": "timer",
+  "pairs": 10,
+  "seconds": 6,
+  "routes": [
+    "/fast",
+    "/threaded",
+    "/block",
+    "/fast"
+  ],
+  "trials": [
+    {
+      "baseline": {
+        "requests": 319,
+        "errors": 0,
+        "throughput_rps": 52.48,
+        "mean_ms": 75.98,
+        "p50_ms": 67.66,
+        "p95_ms": 161.79,
+        "p99_ms": 169.41
+      },
+      "placebo": {
+        "requests": 319,
+        "errors": 0,
+        "throughput_rps": 52.38,
+        "mean_ms": 76.06,
+        "p50_ms": 63.76,
+        "p95_ms": 164.18,
+        "p99_ms": 177.08
+      },
+      "overhead_pct": 0.1905487804877981
+    },
+    {
+      "placebo": {
+        "requests": 319,
+        "errors": 0,
+        "throughput_rps": 52.63,
+        "mean_ms": 75.84,
+        "p50_ms": 66.4,
+        "p95_ms": 165.32,
+        "p99_ms": 174.14
+      },
+      "baseline": {
+        "requests": 317,
+        "errors": 0,
+        "throughput_rps": 51.76,
+        "mean_ms": 76.44,
+        "p50_ms": 65.77,
+        "p95_ms": 166.22,
+        "p99_ms": 175.76
+      },
+      "overhead_pct": -1.6808346213292191
+    },
+    {
+      "baseline": {
+        "requests": 328,
+        "errors": 0,
+        "throughput_rps": 54.37,
+        "mean_ms": 73.47,
+        "p50_ms": 60.53,
+        "p95_ms": 164.36,
+        "p99_ms": 203.89
+      },
+      "placebo": {
+        "requests": 318,
+        "errors": 0,
+        "throughput_rps": 52.68,
+        "mean_ms": 75.82,
+        "p50_ms": 63.95,
+        "p95_ms": 162.51,
+        "p99_ms": 173.65
+      },
+      "overhead_pct": 3.1083318006253413
+    },
+    {
+      "placebo": {
+        "requests": 320,
+        "errors": 0,
+        "throughput_rps": 53.12,
+        "mean_ms": 75.18,
+        "p50_ms": 66.19,
+        "p95_ms": 160.78,
+        "p99_ms": 169.17
+      },
+      "baseline": {
+        "requests": 319,
+        "errors": 0,
+        "throughput_rps": 52.65,
+        "mean_ms": 75.83,
+        "p50_ms": 63.9,
+        "p95_ms": 165.06,
+        "p99_ms": 212.01
+      },
+      "overhead_pct": -0.8926875593542327
+    },
+    {
+      "baseline": {
+        "requests": 317,
+        "errors": 0,
+        "throughput_rps": 51.86,
+        "mean_ms": 76.28,
+        "p50_ms": 64.34,
+        "p95_ms": 166.17,
+        "p99_ms": 175.12
+      },
+      "placebo": {
+        "requests": 319,
+        "errors": 0,
+        "throughput_rps": 52.49,
+        "mean_ms": 76.03,
+        "p50_ms": 66.25,
+        "p95_ms": 163.36,
+        "p99_ms": 169.38
+      },
+      "overhead_pct": -1.214809101426928
+    },
+    {
+      "placebo": {
+        "requests": 319,
+        "errors": 0,
+        "throughput_rps": 52.73,
+        "mean_ms": 75.74,
+        "p50_ms": 64.99,
+        "p95_ms": 163.67,
+        "p99_ms": 173.91
+      },
+      "baseline": {
+        "requests": 319,
+        "errors": 0,
+        "throughput_rps": 52.44,
+        "mean_ms": 76.18,
+        "p50_ms": 67.1,
+        "p95_ms": 164.7,
+        "p99_ms": 181.56
+      },
+      "overhead_pct": -0.5530129672006057
+    },
+    {
+      "baseline": {
+        "requests": 320,
+        "errors": 0,
+        "throughput_rps": 53.14,
+        "mean_ms": 75.16,
+        "p50_ms": 65.04,
+        "p95_ms": 162.31,
+        "p99_ms": 169.92
+      },
+      "placebo": {
+        "requests": 328,
+        "errors": 0,
+        "throughput_rps": 54.26,
+        "mean_ms": 73.61,
+        "p50_ms": 61.83,
+        "p95_ms": 161.98,
+        "p99_ms": 170.19
+      },
+      "overhead_pct": -2.107640195709437
+    },
+    {
+      "placebo": {
+        "requests": 319,
+        "errors": 0,
+        "throughput_rps": 52.99,
+        "mean_ms": 75.41,
+        "p50_ms": 64.57,
+        "p95_ms": 164.11,
+        "p99_ms": 171.42
+      },
+      "baseline": {
+        "requests": 318,
+        "errors": 0,
+        "throughput_rps": 52.69,
+        "mean_ms": 75.76,
+        "p50_ms": 66.89,
+        "p95_ms": 165.11,
+        "p99_ms": 168.62
+      },
+      "overhead_pct": -0.5693680015183222
+    },
+    {
+      "baseline": {
+        "requests": 319,
+        "errors": 0,
+        "throughput_rps": 52.61,
+        "mean_ms": 75.85,
+        "p50_ms": 63.34,
+        "p95_ms": 163.74,
+        "p99_ms": 169.88
+      },
+      "placebo": {
+        "requests": 319,
+        "errors": 0,
+        "throughput_rps": 52.31,
+        "mean_ms": 76.17,
+        "p50_ms": 63.06,
+        "p95_ms": 167.49,
+        "p99_ms": 170.57
+      },
+      "overhead_pct": 0.5702337958563009
+    },
+    {
+      "placebo": {
+        "requests": 328,
+        "errors": 0,
+        "throughput_rps": 54.48,
+        "mean_ms": 73.29,
+        "p50_ms": 62.72,
+        "p95_ms": 160.62,
+        "p99_ms": 167.21
+      },
+      "baseline": {
+        "requests": 319,
+        "errors": 0,
+        "throughput_rps": 52.65,
+        "mean_ms": 75.84,
+        "p50_ms": 64.73,
+        "p95_ms": 167.25,
+        "p99_ms": 178.67
+      },
+      "overhead_pct": -3.4757834757834782
+    }
+  ],
+  "median_overhead_pct": -0.7310277804362775,
+  "bootstrap95_pct": [
+    -1.6808346213292191,
+    0.1905487804877981
+  ]
+}
