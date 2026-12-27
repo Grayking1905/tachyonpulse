@@ -198,12 +198,16 @@ table.route-grid {white-space:nowrap;font-size:13px}
   .collapsed .content {grid-column:2}
 }
 @media(max-width:480px){
-  .commands > button:last-of-type,.titlebar .pill {display:none}
+  .commands > .hide-xs {display:none}
   .sheet-head h2 {width:100%}
   .sheet-head {padding:10px}
   .sheet-head input {flex:1;min-width:90px}
   .summary-strip {grid-template-columns:1fr 1fr}
   .summary-strip div:last-child {grid-column:span 2}
+  .btn {padding:4px 7px}
+  .finding {grid-template-columns:18px minmax(0,1fr)}
+  .finding b {grid-column:2}
+}
   .btn {padding:4px 7px}
   .finding {grid-template-columns:18px minmax(0,1fr)}
   .finding b {grid-column:2}
