@@ -614,6 +614,7 @@ refreshes, and theming.
 | [docs/project_context.md](docs/project_context.md) | Research notes: Tachyon, PEP 799 and 831, sampling trade-offs, risks, four-week plan |
 | [docs/TachyonPulse_FULL_PROJECT_GUIDE.md](docs/TachyonPulse_FULL_PROJECT_GUIDE.md) | Full architecture, module guide, schemas, API and WebSocket contracts, roadmap |
 | [docs/API_PERFORMANCE.md](docs/API_PERFORMANCE.md) | Recording route timing, privacy, reading the report |
+| [docs/BENCHMARK_REPORT.md](docs/BENCHMARK_REPORT.md) | Test results, measured overhead and component timings |
 | [docs/VERIFICATION.md](docs/VERIFICATION.md) | What was run, with measured results and caveats |
 | [database/README.md](database/README.md) | MySQL and PostgreSQL schema handoff |
 
