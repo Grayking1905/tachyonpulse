@@ -71,6 +71,7 @@ def attach(pid: int, mode: str = "async", rate: str = "1khz", duration: int = ty
     snap = ProfileSnapshot(profile_id=new_id("prof"), session_id=new_id("sess"), sequence=1, provider="tachyon",
                            pid=pid, mode=mode, measurement=res.measurement, duration_seconds=duration,  # type: ignore[arg-type]
                            elapsed_seconds=res.elapsed_seconds, requested_sampling_rate_hz=rate_hz,
+                           effective_sampling_rate_hz=res.effective_rate_hz,
                            total_samples=total_samples(res.stacks), captured_at=res.ended_at,
                            runtime=res.runtime, status=res.status, stacks=res.stacks)
     payload, _ = analyze(snap, threshold_ms)

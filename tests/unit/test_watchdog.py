@@ -4,7 +4,7 @@ import asyncio
 import httpx
 import pytest
 
-from tachyonpulse.errors import AppError
+from tachyonpulse.errors import AppError, InvalidRequest
 from tachyonpulse.monitoring import health_watchdog
 from tachyonpulse.monitoring.health_watchdog import HealthWatchdog, validate_health_url
 
@@ -113,9 +113,39 @@ async def test_stop_cancels_and_forgets_state(start):
     assert len(calls) == seen and "h1" not in dog.state
 
 
-@pytest.mark.xfail(strict=True, raises=pytest.fail.Exception,
-                   reason="BUG: a non-numeric port passes validate_health_url; httpx.InvalidURL then "
-                          "ends the watchdog task with no status or alert")
-def test_malformed_port_is_rejected():
-    with pytest.raises(Exception):
-        validate_health_url("http://127.0.0.1:abc/health")
+@pytest.mark.parametrize("url", ["http://127.0.0.1:abc/health", "http://127.0.0.1:99999/health",
+                                 "http://localhost:-1/"])
+def test_malformed_port_is_rejected(url):
+    with pytest.raises(InvalidRequest, match="invalid port"):
+        validate_health_url(url)
+
+
+def test_saved_target_with_bad_url_is_not_started():
+    dog = HealthWatchdog(None, None, None, None, lambda: None)
+    dog.start("h1", {"url": "http://127.0.0.1:abc/health"})
+    assert "h1" not in dog._tasks and "invalid port" in dog.state["h1"]["last_error"]
+
+
+async def test_unexpected_probe_error_counts_as_failure_and_loop_continues(start):
+    make, fakes = start
+
+    def broken(_):
+        raise RuntimeError("client bug")
+
+    dog, calls = make(broken)
+    await _until(lambda: len(calls) >= 4)
+    assert dog.state["h1"]["last_error"] == "RuntimeError" and fakes.dumps
+
+
+async def test_unexpected_dump_crash_is_reported_and_loop_continues(start, monkeypatch):
+    make, fakes = start
+
+    async def crash(*_):
+        raise OSError("disk gone")
+
+    dog, calls = make(lambda _: httpx.Response(500), threshold=1)
+    monkeypatch.setattr(health_watchdog, "resolve_target", crash)
+    await _until(lambda: fakes.events)
+    seen = len(calls)
+    await _until(lambda: len(calls) > seen)
+    assert fakes.events[0][1]["code"] == "INTERNAL_ERROR"

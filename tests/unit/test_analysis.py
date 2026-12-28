@@ -98,6 +98,21 @@ def test_below_threshold_not_flagged():
     assert len(_detect(text, threshold_ms=5).alerts) == 1
 
 
+@pytest.mark.parametrize("measured, basis, ms", [(500.0, "measured_rate", 60.0), (None, "requested_rate", 30.0),
+                                                 (0.0, "requested_rate", 30.0)])
+def test_analysis_estimates_time_from_the_measured_rate(measured, basis, ms):
+    from tachyonpulse.analysis.pipeline import analyze
+    from tachyonpulse.models.profile import ProfileSnapshot
+
+    stacks = parse_folded_stacks("tid:1;<task>:T:0;h.py:run_asgi:1;app.py:block:32 30\n")
+    snap = ProfileSnapshot(profile_id="prof_000000000000", session_id="sess_000000000000", sequence=1,
+                           provider="tachyon", mode="async", duration_seconds=1, requested_sampling_rate_hz=1000,
+                           effective_sampling_rate_hz=measured, total_samples=30, captured_at="t", stacks=stacks)
+    payload, alerts = analyze(snap, 20)
+    assert [(a.rate_basis, a.estimated_observed_ms) for a in alerts] == [(basis, ms)]
+    assert payload["effective_sampling_rate_hz"] == measured
+
+
 def test_async_and_thread_summaries(real_async_text, real_threads_text):
     tasks = summarize_tasks(parse_folded_stacks(real_async_text))
     assert tasks["available"] and tasks["tasks"] and tasks["tree"]["value"] == tasks["total_samples"]

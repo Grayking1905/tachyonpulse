@@ -14,6 +14,7 @@ Mode -> flags (verified against `attach --help` on CPython 3.15.0a6):
 from __future__ import annotations
 
 import asyncio
+import re
 import tempfile
 import time
 from datetime import datetime, timezone
@@ -26,6 +27,31 @@ from ..core.process_manager import still_same_process, TargetInfo
 from .base import CaptureConfig, CaptureResult, measurement_for
 
 _STDERR_LIMIT = 8192
+_STDOUT_LIMIT = 8192
+# Summary lines printed by `attach` on CPython 3.15.0a6, e.g.
+#   Sample rate: 966.48 samples/sec
+#   Warning: missed 33 samples from the expected total of 1012 (3.26%)
+_RATE_RE = re.compile(r"Sample rate:\s*([\d,]+(?:\.\d+)?)\s*samples/sec", re.IGNORECASE)
+_MISSED_RE = re.compile(r"missed\s+([\d,]+)\s+samples from the expected total of\s+([\d,]+)", re.IGNORECASE)
+
+
+def parse_summary(stdout: str) -> tuple[float | None, list[str]]:
+    """Return the sampler's measured rate (Hz) and notes about missed samples.
+
+    The measured rate counts sampling ticks, so it is the right basis for count -> time
+    estimates even when some ticks found no running task. None when the line is absent.
+    """
+    rate = None
+    if match := _RATE_RE.search(stdout):
+        value = float(match.group(1).replace(",", ""))
+        rate = value if value > 0 else None
+    notes = []
+    if match := _MISSED_RE.search(stdout):
+        missed, expected = (int(g.replace(",", "")) for g in match.groups())
+        if expected > 0:
+            notes.append(f"Sampler missed {missed:,} of {expected:,} expected samples "
+                         f"({100 * missed / expected:.1f}%). Time estimates use the measured rate.")
+    return rate, notes
 
 
 def build_command(python: str, config: CaptureConfig, output: Path) -> list[str]:
@@ -77,12 +103,12 @@ class TachyonSampler:
             cmd = build_command(self.settings.tachyon_python, config, output)
             try:
                 proc = await asyncio.create_subprocess_exec(
-                    *cmd, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
+                    *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
             except OSError as exc:
                 raise CaptureError("SAMPLER_UNAVAILABLE", "Could not start the sampler interpreter",
                                    detail=str(exc)) from exc
             try:
-                _, stderr = await asyncio.wait_for(proc.communicate(), timeout=config.duration_seconds + 20)
+                stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=config.duration_seconds + 20)
             except asyncio.TimeoutError:
                 await self._reap(proc)
                 raise CaptureError("CAPTURE_TIMEOUT", "Sampler did not finish in time") from None
@@ -93,7 +119,8 @@ class TachyonSampler:
             if proc.returncode != 0:
                 raise classify_failure(proc.returncode or 1, err_text, still_same_process(self.target))
 
-            diagnostics: list[str] = []
+            effective_rate, diagnostics = parse_summary(
+                (stdout or b"")[:_STDOUT_LIMIT].decode(errors="replace"))
             if not output.exists() or output.stat().st_size == 0:
                 stacks, status = [], "empty"
                 diagnostics.append("Sampler produced no samples (target may have been idle).")
@@ -111,7 +138,7 @@ class TachyonSampler:
             provider=self.name, stacks=stacks, started_at=started.isoformat(),
             ended_at=datetime.now(timezone.utc).isoformat(), elapsed_seconds=round(time.monotonic() - t0, 3),
             measurement=measurement_for(config.mode), runtime=self.runtime_version, status=status,
-            diagnostics=diagnostics)
+            diagnostics=diagnostics, effective_rate_hz=effective_rate)
 
     @staticmethod
     async def _reap(proc: asyncio.subprocess.Process) -> None:

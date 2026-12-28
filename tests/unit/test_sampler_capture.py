@@ -15,8 +15,9 @@ CONFIG = CaptureConfig(pid=42, mode="async", duration_seconds=1, rate_hz=1000)
 
 
 class FakeProcess:
-    def __init__(self, output: Path, *, text=None, returncode=0, stderr=b"", behaviour=None):
+    def __init__(self, output: Path, *, text=None, returncode=0, stderr=b"", stdout=b"", behaviour=None):
         self.output, self.text, self.final, self.stderr = output, text, returncode, stderr
+        self.stdout = stdout
         self.behaviour = behaviour
         self.returncode = None
         self.killed = False
@@ -30,7 +31,7 @@ class FakeProcess:
         if self.text is not None:
             self.output.write_text(self.text, encoding="utf-8")
         self.returncode = self.final
-        return None, self.stderr
+        return self.stdout, self.stderr
 
     def kill(self):
         self.killed = True
@@ -61,6 +62,33 @@ async def test_complete_capture(run):
     assert result.status == "complete" and result.stacks[0].samples == 7
     assert result.runtime == "3.15.0" and result.measurement == "wall" and not result.synthetic
     assert not spawned[0].output.parent.exists()  # private temp directory is removed
+
+
+# Real `attach` stdout from CPython 3.15.0a6 (threads mode, 1 s at 1 kHz).
+REAL_SUMMARY = b"""Captured 979 samples in 1.01 seconds
+Sample rate: 966.48 samples/sec
+Error rate: 1.63
+Warning: missed 33 samples from the expected total of 1012 (3.26%)
+Collapsed stack output written to C:\\tmp\\profile.collapsed
+"""
+
+
+async def test_measured_rate_and_missed_samples_are_kept(run):
+    make, _ = run
+    result = await make(text="tid:1;a.py:f:1 7\n", stdout=REAL_SUMMARY)
+    assert result.effective_rate_hz == pytest.approx(966.48)
+    assert result.diagnostics == ["Sampler missed 33 of 1,012 expected samples (3.3%). "
+                                  "Time estimates use the measured rate."]
+
+
+@pytest.mark.parametrize("stdout, rate", [
+    ("Sample rate: 1,000.5 samples/sec", 1000.5),
+    ("Sample rate: 0.00 samples/sec", None),
+    ("Captured 0 samples", None),
+    ("", None),
+])
+def test_parse_summary_rate(stdout, rate):
+    assert tachyon.parse_summary(stdout) == (rate, [])
 
 
 @pytest.mark.parametrize("text", [None, ""])

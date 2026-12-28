@@ -37,6 +37,10 @@ def validate_health_url(url: str) -> str:
         raise InvalidRequest("Health URL must point at this machine (loopback only)")
     if parsed.username or parsed.password:
         raise InvalidRequest("Credentials in the URL are not allowed")
+    try:
+        parsed.port  # raises ValueError for a non-numeric or out-of-range port
+    except ValueError:
+        raise InvalidRequest("Health URL has an invalid port") from None
     return url
 
 
@@ -50,6 +54,13 @@ class HealthWatchdog:
     def start(self, hid: str, cfg: dict) -> None:
         self.state[hid] = {"consecutive_failures": 0, "last_ok": None, "last_error": None, "last_dump_id": None,
                            "cooldown_until": 0.0, "healthy": None}
+        try:
+            # Targets saved before validation got stricter are checked again on resume.
+            validate_health_url(cfg["url"])
+        except InvalidRequest as exc:
+            log.warning("watchdog %s not started: %s", hid, exc.message)
+            self.state[hid]["last_error"] = exc.message
+            return
         self._tasks[hid] = asyncio.create_task(self._loop(hid, cfg), name=f"watchdog-{hid}")
 
     def stop(self, hid: str) -> None:
@@ -67,20 +78,26 @@ class HealthWatchdog:
         timeout = cfg["timeout_ms"] / 1000
         async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
             while True:
+                # A watchdog must outlive any single bad probe: an escaped exception would end
+                # this task silently and the target would no longer be watched.
                 try:
-                    resp = await client.get(cfg["url"])
-                    ok = resp.status_code < 500
-                    err = None if ok else f"HTTP {resp.status_code}"
-                except httpx.HTTPError as exc:
-                    ok, err = False, type(exc).__name__
-                if ok:
-                    st.update(consecutive_failures=0, last_ok=time.time(), healthy=True, last_error=None)
-                else:
-                    st.update(consecutive_failures=st["consecutive_failures"] + 1, healthy=False, last_error=err)
-                    if (st["consecutive_failures"] >= cfg["failure_threshold"]
-                            and time.monotonic() >= st["cooldown_until"]):
-                        st["cooldown_until"] = time.monotonic() + cfg["cooldown_seconds"]
-                        await self._trigger(hid, cfg, err or "unhealthy")
+                    try:
+                        resp = await client.get(cfg["url"])
+                        ok = resp.status_code < 500
+                        err = None if ok else f"HTTP {resp.status_code}"
+                    except Exception as exc:  # any failed probe counts as unhealthy
+                        ok, err = False, type(exc).__name__
+                    if ok:
+                        st.update(consecutive_failures=0, last_ok=time.time(), healthy=True, last_error=None)
+                    else:
+                        st.update(consecutive_failures=st["consecutive_failures"] + 1, healthy=False,
+                                  last_error=err)
+                        if (st["consecutive_failures"] >= cfg["failure_threshold"]
+                                and time.monotonic() >= st["cooldown_until"]):
+                            st["cooldown_until"] = time.monotonic() + cfg["cooldown_seconds"]
+                            await self._trigger(hid, cfg, err or "unhealthy")
+                except Exception:
+                    log.exception("watchdog %s iteration failed", hid)
                 await asyncio.sleep(cfg["interval_seconds"])
 
     async def _trigger(self, hid: str, cfg: dict, error: str) -> None:
@@ -95,4 +112,9 @@ class HealthWatchdog:
         except AppError as exc:
             log.warning("watchdog dump failed: %s %s", exc.code, exc.detail or exc.message)
             self.hub.publish(EVENTS_CHANNEL, "error", {"code": exc.code, "message": exc.message,
+                                                       "health_target_id": hid})
+        except Exception:
+            log.exception("watchdog dump crashed")
+            self.hub.publish(EVENTS_CHANNEL, "error", {"code": "INTERNAL_ERROR",
+                                                       "message": "Watchdog could not capture a dump",
                                                        "health_target_id": hid})

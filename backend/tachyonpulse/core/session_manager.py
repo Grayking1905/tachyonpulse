@@ -132,7 +132,8 @@ class SessionManager:
                     profile_id=new_id("prof"), session_id=sid, sequence=seq, provider=result.provider,
                     synthetic=result.synthetic, pid=info.pid, mode=info.mode, measurement=result.measurement,
                     duration_seconds=info.duration_seconds, elapsed_seconds=result.elapsed_seconds,
-                    requested_sampling_rate_hz=info.sampling_rate_hz, total_samples=total_samples(result.stacks),
+                    requested_sampling_rate_hz=info.sampling_rate_hz,
+                    effective_sampling_rate_hz=result.effective_rate_hz, total_samples=total_samples(result.stacks),
                     captured_at=result.ended_at, runtime=result.runtime, status=result.status,
                     stacks=result.stacks)
                 snap.metrics = metrics.sample()

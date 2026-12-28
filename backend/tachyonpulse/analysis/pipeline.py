@@ -12,8 +12,12 @@ from .thread_analyzer import summarize_threads
 
 def analyze(snap: ProfileSnapshot, threshold_ms: float) -> tuple[dict, list[Alert]]:
     folded = aggregate_by_frames(snap.stacks)
+    # Prefer the rate the sampler achieved: when it falls behind, the requested rate overstates time.
+    measured = snap.effective_sampling_rate_hz
+    rate, basis = (measured, "measured_rate") if measured and measured > 0 else \
+        (snap.requested_sampling_rate_hz, "requested_rate")
     detection = detect_blockers(snap.stacks, mode=snap.mode, measurement=snap.measurement,
-                                rate_hz=snap.requested_sampling_rate_hz, threshold_ms=threshold_ms)
+                                rate_hz=rate, threshold_ms=threshold_ms, rate_basis=basis)
     tree = build_flamegraph(folded) if folded else None
     payload = {
         "profile_id": snap.profile_id,

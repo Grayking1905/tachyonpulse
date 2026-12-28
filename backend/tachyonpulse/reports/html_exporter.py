@@ -54,6 +54,7 @@ def render_html(payload: dict, session: dict | None = None) -> str:
             ("Measurement", payload.get("measurement")), ("Captured at", payload.get("captured_at")),
             ("Window (s)", payload.get("duration_seconds")),
             ("Requested rate (Hz)", payload.get("requested_sampling_rate_hz")),
+            ("Measured rate (Hz)", payload.get("effective_sampling_rate_hz") or "not reported"),
             ("Total samples", total), ("Runtime", payload.get("runtime"))]
     meta_html = "".join(f"<tr><th>{escape(str(k))}</th><td>{escape(str(v))}</td></tr>" for k, v in meta)
     banner = "<div class='banner'>SYNTHETIC DATA: not captured from a real process.</div>" if payload.get("synthetic") else ""
