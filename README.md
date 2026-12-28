@@ -341,6 +341,7 @@ All settings are optional environment variables (see `.env.example`). The API do
 | `TACHYONPULSE_TOKEN` | unset | Shared secret. REST then needs `Authorization: Bearer <token>`, and WebSockets need an auth first message. Enter the same value in **Settings**. |
 | `TACHYONPULSE_DATA_DIR` | `data/` | Location of SQLite and artifacts |
 | `TACHYONPULSE_MAX_CONCURRENT_CAPTURES` | `2` | Global cap on simultaneous real captures |
+| `TACHYONPULSE_RETENTION_DAYS` | `0` (keep everything) | Delete sessions, unsaved windows, dumps, reports and audit events older than this many days, at startup and then hourly. Saved profiles, their sessions, running sessions and watchdog targets are kept. |
 | `TACHYONPULSE_HOST`, `TACHYONPULSE_PORT` | `127.0.0.1`, `8000` | Only the bind address **reported** by `/api/health`. The real address comes from the `uvicorn` or `tachyonpulse serve` flags, so keep them in agreement. |
 | `TACHYONPULSE_BACKEND` | `http://127.0.0.1:8000` | Where the Vite dev server finds the API |
 
@@ -388,19 +389,24 @@ Use `"provider": "demo"` with no `pid` for synthetic data. If the target's Pytho
 | POST | `/api/sessions` | Validate the target and start a session (201) |
 | GET | `/api/sessions`, `/api/sessions/{id}` | List or read sessions |
 | POST | `/api/sessions/{id}/stop` | Idempotent stop |
+| DELETE | `/api/sessions/{id}` | Delete a stopped session with its windows and alerts (409 while running). Dumps and reports are kept |
 | GET | `/api/sessions/{id}/profiles`, `/alerts`, `/metrics` | Windows, alerts, process metrics |
 | POST | `/api/sessions/{id}/load` | Attach request count, duration and p99 from an external load generator |
 | GET | `/api/history` | Sessions joined with their last window and load results |
 | GET | `/api/profiles/{id}`, `/api/profiles/{id}/analysis` | Stored profile, or the full analyzed view |
 | GET, POST | `/api/profiles/saved`, `/api/profiles/{id}/save` | Saved profiles, save a window |
+| DELETE | `/api/profiles/{id}` | Delete one window |
 | POST | `/api/diff` | Compare two profiles (409 if mode or measurement differ) |
 | POST | `/api/dumps`, `/api/sessions/{id}/dump` | Manual diagnostic dump |
 | GET | `/api/dumps`, `/api/dumps/{id}` | List and read dumps |
+| DELETE | `/api/dumps/{id}` | Delete one dump |
 | POST, GET, DELETE | `/api/health-targets` | Manage watchdog targets |
 | POST, GET | `/api/processes/{pid}/traffic`, `/api/traffic`, `/api/traffic/{id}`, `/api/traffic/{id}/stop` | Live request recording |
 | POST | `/api/processes/{pid}/routes`, `/api/processes/{pid}/probe` | Route discovery and probes |
 | POST, GET | `/api/reports`, `/api/reports/{id}` | Create and download HTML or JSON reports, including application reports |
+| DELETE | `/api/reports/{id}` | Delete one report |
 | GET | `/api/alerts`, `/api/audit` | All alerts, audit log |
+| POST | `/api/cleanup` | Delete data older than `older_than_days` now (default: `TACHYONPULSE_RETENTION_DAYS`) |
 </details>
 
 <details>

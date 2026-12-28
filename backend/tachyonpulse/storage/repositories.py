@@ -195,6 +195,75 @@ class Repository:
     def list_reports(self) -> list[dict]:
         return self.db.query("SELECT * FROM reports ORDER BY created_at DESC LIMIT 200")
 
+    # ---- deletion and age-based cleanup
+    # Rows go first, in one transaction; files are removed after the commit, so a failed delete
+    # never leaves a row pointing at a missing file. Cascades remove alerts, load results and
+    # endpoint snapshots; dumps and reports that referenced a deleted session or profile keep
+    # their own data and get a NULL reference.
+
+    def delete_session(self, session_id: str) -> bool:
+        if not self.db.one("SELECT 1 AS x FROM sessions WHERE id=?", (session_id,)):
+            return False
+        profile_ids = [r["id"] for r in self.db.query("SELECT id FROM profiles WHERE session_id=?", (session_id,))]
+        self.db.execute("DELETE FROM sessions WHERE id=?", (session_id,))
+        for pid in profile_ids:
+            self.store.delete_profile(pid)
+        return True
+
+    def delete_profile(self, profile_id: str) -> bool:
+        if not self.db.one("SELECT 1 AS x FROM profiles WHERE id=?", (profile_id,)):
+            return False
+        self.db.execute("DELETE FROM profiles WHERE id=?", (profile_id,))
+        self.store.delete_profile(profile_id)
+        return True
+
+    def delete_report(self, report_id: str) -> bool:
+        if not self.db.one("SELECT 1 AS x FROM reports WHERE id=?", (report_id,)):
+            return False
+        self.db.execute("DELETE FROM reports WHERE id=?", (report_id,))
+        self.store.delete_report(report_id)
+        return True
+
+    def delete_dump(self, dump_id: str) -> bool:
+        if not self.db.one("SELECT 1 AS x FROM dumps WHERE id=?", (dump_id,)):
+            return False
+        self.db.execute("DELETE FROM dumps WHERE id=?", (dump_id,))
+        self.store.delete_dump(dump_id)
+        return True
+
+    def cleanup(self, older_than: str) -> dict[str, int]:
+        """Delete data created before the ISO timestamp `older_than`.
+
+        Never touches an active session or its windows. Saved (pinned) profiles are kept, and so
+        is the session that owns them. Health targets are configuration and are never removed.
+        """
+        active = "('created','validating','running','stopping')"
+        profiles = [r["id"] for r in self.db.query(
+            "SELECT p.id FROM profiles p JOIN sessions s ON s.id=p.session_id "
+            f"WHERE p.pinned=0 AND p.captured_at < ? AND s.status NOT IN {active}", (older_than,))]
+        sessions_sql = (f"FROM sessions s WHERE s.created_at < ? AND s.status NOT IN {active} "
+                        "AND NOT EXISTS (SELECT 1 FROM profiles p WHERE p.session_id=s.id AND "
+                        "(p.pinned=1 OR p.captured_at >= ?))")
+        sessions = [r["id"] for r in self.db.query("SELECT s.id " + sessions_sql, (older_than, older_than))]
+        dumps = [r["id"] for r in self.db.query("SELECT id FROM dumps WHERE captured_at < ?", (older_than,))]
+        reports = [r["id"] for r in self.db.query("SELECT id FROM reports WHERE created_at < ?", (older_than,))]
+        audit = self.db.one("SELECT count(*) AS n FROM audit_events WHERE ts < ?", (older_than,))["n"]
+        # Sessions are deleted by id: the set was fixed above, before any profile was removed.
+        self.db.transaction(
+            [("DELETE FROM profiles WHERE id=?", (i,)) for i in profiles]
+            + [("DELETE FROM sessions WHERE id=?", (i,)) for i in sessions]
+            + [("DELETE FROM dumps WHERE id=?", (i,)) for i in dumps]
+            + [("DELETE FROM reports WHERE id=?", (i,)) for i in reports]
+            + [("DELETE FROM audit_events WHERE ts < ?", (older_than,))])
+        for i in profiles:
+            self.store.delete_profile(i)
+        for i in dumps:
+            self.store.delete_dump(i)
+        for i in reports:
+            self.store.delete_report(i)
+        return {"profiles": len(profiles), "sessions": len(sessions), "dumps": len(dumps),
+                "reports": len(reports), "audit_events": audit}
+
     def audit(self, actor: str, action: str, target: str | None = None, detail: str | None = None) -> None:
         self.db.execute("INSERT INTO audit_events (ts, actor, action, target, detail) VALUES (?,?,?,?,?)",
                         (now_iso(), actor, action, target, (detail or "")[:500]))
