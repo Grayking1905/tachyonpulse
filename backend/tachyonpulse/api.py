@@ -4,8 +4,9 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, Query, Request, WebSocket, WebSocketDisconnect
@@ -100,6 +101,32 @@ class SaveProfile(BaseModel):
     name: str | None = Field(default=None, max_length=80)
 
 
+class CleanupRequest(BaseModel):
+    # None uses TACHYONPULSE_RETENTION_DAYS.
+    older_than_days: int | None = Field(default=None, ge=1, le=3650)
+
+
+CLEANUP_INTERVAL_SECONDS = 3600
+
+
+def run_cleanup(repo: Repository, days: int, actor: str) -> dict[str, int]:
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+    counts = repo.cleanup(cutoff)
+    if any(counts.values()):
+        log.info("cleanup older than %d days: %s", days, counts)
+        repo.audit(actor, "cleanup", f"{days}d", json.dumps(counts))
+    return counts
+
+
+async def _retention_loop(repo: Repository, days: int) -> None:
+    while True:
+        try:
+            await asyncio.to_thread(run_cleanup, repo, days, "retention")
+        except Exception:  # keep trying next hour; never take the control plane down
+            log.exception("scheduled cleanup failed")
+        await asyncio.sleep(CLEANUP_INTERVAL_SECONDS)
+
+
 class LoadResult(BaseModel):
     requests: int = Field(gt=0, le=1_000_000_000)
     elapsed_seconds: float = Field(gt=0.001, le=86400)
@@ -132,7 +159,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                        "timeout_ms": row["timeout_ms"],
                                        "failure_threshold": row["failure_threshold"],
                                        "cooldown_seconds": row["cooldown_seconds"]})
+        retention = None
+        if settings.retention_days > 0:
+            retention = asyncio.create_task(_retention_loop(repo, settings.retention_days), name="retention")
         yield
+        if retention:
+            retention.cancel()
+            with suppress(asyncio.CancelledError):
+                await retention
         await sessions.shutdown()
         await watchdog.shutdown()
         await traffic.shutdown()
@@ -172,6 +206,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "max_artifact_bytes": s.max_artifact_bytes, "max_dumps": s.max_dumps,
                 "rate_limits_hz": [100, 5000], "capture_window_seconds": [1, 60],
                 "tachyon_python": s.tachyon_python, "allow_other_users": s.allow_other_users,
+                "retention_days": s.retention_days,
                 "auth_required": bool(s.token), "defaults": {"mode": "async", "rate_hz": 1000,
                 "window_seconds": 2, "blocker_threshold_ms": 20}}
 
@@ -197,6 +232,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if info is None:
             raise NotFound("Session")
         return info
+
+    @app.delete("/api/sessions/{session_id}", status_code=204)
+    async def delete_session(session_id: str, state: AppState = Depends(auth)):
+        if state.sessions.is_active(session_id):
+            raise Conflict("SESSION_ACTIVE", "Stop the session before deleting it")
+        if not valid_id(session_id) or not await asyncio.to_thread(state.repo.delete_session, session_id):
+            raise NotFound("Session")
+        state.hub.close_channel(session_id)
+        await asyncio.to_thread(state.repo.audit, "local", "session_delete", session_id)
 
     @app.post("/api/sessions/{session_id}/stop")
     async def stop_session(session_id: str, state: AppState = Depends(auth)) -> SessionInfo:
@@ -280,6 +324,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def get_profile(profile_id: str, state: AppState = Depends(auth)):
         return await _load(state, profile_id)
 
+    @app.delete("/api/profiles/{profile_id}", status_code=204)
+    async def delete_profile(profile_id: str, state: AppState = Depends(auth)):
+        if not valid_id(profile_id) or not await asyncio.to_thread(state.repo.delete_profile, profile_id):
+            raise NotFound("Profile")
+        await asyncio.to_thread(state.repo.audit, "local", "profile_delete", profile_id)
+
     @app.get("/api/profiles/{profile_id}/analysis")
     async def profile_analysis(profile_id: str, state: AppState = Depends(auth)):
         snap = await _load(state, profile_id)
@@ -332,6 +382,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if row is None:
             raise NotFound("Dump")
         return row
+
+    @app.delete("/api/dumps/{dump_id}", status_code=204)
+    async def delete_dump(dump_id: str, state: AppState = Depends(auth)):
+        if not valid_id(dump_id) or not await asyncio.to_thread(state.repo.delete_dump, dump_id):
+            raise NotFound("Dump")
+        await asyncio.to_thread(state.repo.audit, "local", "dump_delete", dump_id)
 
     # ------------------------------------------------------------ health targets
     @app.post("/api/health-targets", status_code=201)
@@ -479,9 +535,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return FileResponse(path, media_type="text/html" if suffix == ".html" else "application/json",
                             filename=f"tachyonpulse-{rid}{suffix}", headers=headers)
 
+    @app.delete("/api/reports/{rid}", status_code=204)
+    async def delete_report(rid: str, state: AppState = Depends(auth)):
+        if not valid_id(rid) or not await asyncio.to_thread(state.repo.delete_report, rid):
+            raise NotFound("Report")
+        await asyncio.to_thread(state.repo.audit, "local", "report_delete", rid)
+
     @app.get("/api/audit")
     async def audit(state: AppState = Depends(auth)):
         return {"events": await asyncio.to_thread(state.repo.list_audit)}
+
+    @app.post("/api/cleanup")
+    async def cleanup(req: CleanupRequest, state: AppState = Depends(auth)):
+        days = req.older_than_days or state.settings.retention_days
+        if days <= 0:
+            raise InvalidRequest("Give older_than_days, or set TACHYONPULSE_RETENTION_DAYS")
+        counts = await asyncio.to_thread(run_cleanup, state.repo, days, "local")
+        return {"older_than_days": days, "deleted": counts}
 
     # ----------------------------------------------------------------- websocket
     async def _ws_serve(ws: WebSocket, channel: str):

@@ -37,6 +37,8 @@ class Settings:
     max_dumps: int = 100
     client_queue_size: int = 8
     allow_other_users: bool = False
+    # Delete stored data older than this many days, once at startup and then hourly. 0 = keep everything.
+    retention_days: int = 0
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -48,4 +50,5 @@ class Settings:
             tachyon_python=os.environ.get("TACHYONPULSE_TACHYON_PYTHON") or _default_tachyon_python(),
             token=os.environ.get("TACHYONPULSE_TOKEN") or None,
             max_concurrent_captures=_env_int("MAX_CONCURRENT_CAPTURES", 2),
+            retention_days=max(0, _env_int("RETENTION_DAYS", 0)),
         )

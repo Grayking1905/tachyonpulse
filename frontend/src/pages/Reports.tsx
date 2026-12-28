@@ -20,6 +20,10 @@ export default function Reports() {
   const download = async (r: Report) => {
     try { await api.download(`/api/reports/${r.id}`, `tachyonpulse-${r.id}.${r.format}`); } catch (e) { setErr(errorMessage(e)); }
   };
+  const remove = async (r: Report) => {
+    if (!confirm("Delete this export? This cannot be undone.")) return;
+    try { await api.del(`/api/reports/${r.id}`); await load(); } catch (e) { setErr(errorMessage(e)); }
+  };
 
   return (
     <Page title="Profile reports" sub="Export a single profiling window or reopen a previous export.">
@@ -42,7 +46,9 @@ export default function Reports() {
             <thead><tr><th>Created</th><th>Format</th><th>Profile</th><th /></tr></thead>
             <tbody>{reports.map((r) => (
               <tr key={r.id}><td>{fmtTime(r.created_at)}</td><td><span className="badge">{r.format}</span></td>
-                <td className="mono">{r.profile_id}</td><td><button className="btn small" onClick={() => download(r)}>Download</button></td></tr>))}</tbody>
+                <td className="mono">{r.profile_id}</td>
+                <td className="row"><button className="btn small" onClick={() => download(r)}>Download</button>
+                  <button className="btn small danger" onClick={() => remove(r)}>Delete</button></td></tr>))}</tbody>
           </table></div>
         )}
       </section>

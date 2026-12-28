@@ -7,7 +7,7 @@ import { useTheme, type ThemePreference } from "../theme/ThemeProvider";
 interface ServerSettings {
   max_concurrent_captures: number; max_session_seconds: number; max_artifact_bytes: number; max_dumps: number;
   rate_limits_hz: [number, number]; capture_window_seconds: [number, number]; tachyon_python: string;
-  allow_other_users: boolean; auth_required: boolean;
+  allow_other_users: boolean; auth_required: boolean; retention_days: number;
 }
 interface Audit { id: number; ts: string; actor: string; action: string; target: string | null; detail: string | null }
 
@@ -72,6 +72,8 @@ export default function Settings() {
               <tr><th>Concurrent captures</th><td>{s.max_concurrent_captures}</td></tr>
               <tr><th>Artifact cap</th><td>{(s.max_artifact_bytes / 1048576).toFixed(0)} MB</td></tr>
               <tr><th>Retained dumps</th><td>{s.max_dumps}</td></tr>
+              <tr><th>Delete data older than</th>
+                <td>{s.retention_days ? `${s.retention_days} days (checked hourly)` : "never (TACHYONPULSE_RETENTION_DAYS)"}</td></tr>
               <tr><th>Other users' processes</th><td>{s.allow_other_users ? "allowed" : "blocked"}</td></tr>
             </tbody></table>
           )}

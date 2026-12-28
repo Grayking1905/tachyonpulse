@@ -79,3 +79,7 @@ class ProfileStore:
 
     def report_path(self, report_id: str, suffix: str) -> Path:
         return self._path("reports", report_id, suffix)
+
+    def delete_report(self, report_id: str) -> None:
+        for suffix in (".html", ".json"):
+            self._path("reports", report_id, suffix).unlink(missing_ok=True)

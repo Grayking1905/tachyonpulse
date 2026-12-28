@@ -43,6 +43,11 @@ export default function HungSnapshots() {
     try { await api.post("/api/health-targets", { pid, target_create_time: p.config.createTime, ...form }); await load(); }
     catch (e) { setErr(errorMessage(e)); }
   };
+  const removeDump = async (id: string) => {
+    if (!confirm("Delete this dump? This cannot be undone.")) return;
+    try { await api.del(`/api/dumps/${id}`); if (open?.id === id) setOpen(null); await load(); }
+    catch (e) { setErr(errorMessage(e)); }
+  };
   const removeTarget = async (id: string) => { try { await api.del(`/api/health-targets/${id}`); await load(); } catch (e) { setErr(errorMessage(e)); } };
 
   const num = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: Number(e.target.value) });
@@ -87,12 +92,13 @@ export default function HungSnapshots() {
           <h3>Captured dumps</h3>
           {!dumps.length ? <Empty title="No dumps yet" /> : (
             <div className="table-wrap"><table className="data">
-              <thead><tr><th>When</th><th>PID</th><th>Reason</th><th>Status</th></tr></thead>
+              <thead><tr><th>When</th><th>PID</th><th>Reason</th><th>Status</th><th /></tr></thead>
               <tbody>{dumps.map((d) => (
                 <tr key={d.id} className={open?.id === d.id ? "selected" : ""}>
                   <td><button className="btn small" onClick={() => view(d.id)}>{fmtTime(d.captured_at)}</button></td>
                   <td>{d.pid}</td><td>{d.reason}</td>
                   <td><span className={`badge ${d.status === "complete" ? "ok" : d.status === "partial" ? "warn" : "err"}`} title={d.error_message ?? ""}>{d.status}</span></td>
+                  <td><button className="btn small danger" onClick={() => removeDump(d.id)}>Delete</button></td>
                 </tr>))}</tbody>
             </table></div>
           )}
