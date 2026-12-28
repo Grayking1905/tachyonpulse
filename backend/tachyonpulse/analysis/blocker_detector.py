@@ -45,8 +45,9 @@ class DetectionResult:
     alerts: list[Alert]
 
 
-def detect_blockers(stacks: list[StackRecord], *, mode: str, measurement: str, rate_hz: int,
-                    threshold_ms: float, max_alerts: int = 20) -> DetectionResult:
+def detect_blockers(stacks: list[StackRecord], *, mode: str, measurement: str, rate_hz: float,
+                    threshold_ms: float, max_alerts: int = 20,
+                    rate_basis: str = "requested_rate") -> DetectionResult:
     if mode != "async" or measurement != "wall":
         return DetectionResult(False, "Blocker detection needs async running-task wall-clock sampling "
                                       "(mode 'async'). Other modes cannot attribute samples to the event loop.", [])
@@ -97,8 +98,9 @@ def detect_blockers(stacks: list[StackRecord], *, mode: str, measurement: str, r
         alerts.append(Alert(
             kind=kind, severity=severity, confidence=confidence, stack=e["stack"],
             observed_samples=e["samples"], threshold_ms=threshold_ms,
-            estimated_observed_ms=round(est_ms, 1), rate_basis="requested_rate",
+            estimated_observed_ms=round(est_ms, 1), rate_basis=rate_basis,
             evidence=f"{e['desc'].capitalize()} observed in a running asyncio task "
-                     f"({e['samples']} samples at {rate_hz} Hz)."))
+                     f"({e['samples']} samples at {rate_hz:g} Hz"
+                     f"{' measured' if rate_basis == 'measured_rate' else ''})."))
     alerts.sort(key=lambda a: -a.observed_samples)
     return DetectionResult(True, None, alerts[:max_alerts])

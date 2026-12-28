@@ -64,6 +64,8 @@ def test_real_attach_finds_hidden_blocker_and_target_survives(target, tmp_path):
         assert profiles, c.get(f"/api/sessions/{sid}").json()
         analysis = c.get(f"/api/profiles/{profiles[0]['id']}/analysis").json()
         assert analysis["total_samples"] > 0 and not analysis["synthetic"]
+        assert 0 < analysis["effective_sampling_rate_hz"] <= 1100  # measured by the sampler itself
+        assert {a["rate_basis"] for a in analysis["alerts"]} == {"measured_rate"}
         leaves = " ".join(a["stack"][-1] for a in analysis["alerts"])
         assert "block (app.py" in leaves
         # a second session on the same process is refused while the first runs

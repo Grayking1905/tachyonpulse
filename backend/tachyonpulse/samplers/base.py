@@ -28,6 +28,7 @@ class CaptureResult:
     synthetic: bool = False
     status: Literal["complete", "partial", "empty"] = "complete"
     diagnostics: list[str] = field(default_factory=list)
+    effective_rate_hz: float | None = None  # measured by the sampler; None when it did not report one
 
 
 class Sampler(Protocol):

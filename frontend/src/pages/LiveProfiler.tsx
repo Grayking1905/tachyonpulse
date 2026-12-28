@@ -41,6 +41,9 @@ export default function LiveProfiler() {
             <span className="spacer" style={{ flex: 1 }} />
             <span className="badge">{modeLabel[s.mode]}</span>
             <span className="badge">{s.requested_sampling_rate_hz} Hz requested</span>
+            {s.effective_sampling_rate_hz != null &&
+              <span className="badge" title="Rate the sampler achieved; blocker time estimates use it">
+                {Math.round(s.effective_sampling_rate_hz)} Hz measured</span>}
             <span className="badge">{s.duration_seconds}s window</span>
             <span className="badge">{s.total_samples.toLocaleString()} samples</span>
             <button className="btn small" onClick={() => void p.saveSnapshot()}>Save snapshot</button>
