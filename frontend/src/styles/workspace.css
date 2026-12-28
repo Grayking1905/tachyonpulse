@@ -208,7 +208,3 @@ table.route-grid {white-space:nowrap;font-size:13px}
   .finding {grid-template-columns:18px minmax(0,1fr)}
   .finding b {grid-column:2}
 }
-  .btn {padding:4px 7px}
-  .finding {grid-template-columns:18px minmax(0,1fr)}
-  .finding b {grid-column:2}
-}
