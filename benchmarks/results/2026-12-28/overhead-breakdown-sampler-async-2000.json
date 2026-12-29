@@ -1,0 +1,164 @@
+{
+  "created_at": "2026-12-28T21:14:49+0530",
+  "os": "Windows-11-10.0.26300-SP0",
+  "cores": 8,
+  "workload": {
+    "paths": [
+      "/json"
+    ],
+    "clients": 4,
+    "seconds": 6,
+    "pairs": 6,
+    "rate_hz": 2000
+  },
+  "arms": {
+    "sampler-async": {
+      "summary": {
+        "median_overhead_pct": 12.125892701461371,
+        "bootstrap95_pct": [
+          9.11897188503849,
+          20.98583589808153
+        ],
+        "rps_off": 33.004999999999995,
+        "rps_on": 28.425,
+        "p50_off": 117.75,
+        "p50_on": 135.01,
+        "sampler_cpu_pct": 42.25
+      },
+      "trials": [
+        {
+          "off": {
+            "requests": 182,
+            "errors": 0,
+            "throughput_rps": 29.98,
+            "mean_ms": 132.54,
+            "p50_ms": 124.52,
+            "p95_ms": 186.46,
+            "p99_ms": 207.09
+          },
+          "on": {
+            "requests": 162,
+            "errors": 0,
+            "throughput_rps": 26.4,
+            "mean_ms": 150.03,
+            "p50_ms": 145.11,
+            "p95_ms": 203.05,
+            "p99_ms": 230.95
+          },
+          "sampler_cpu_pct": 45.4,
+          "overhead_pct": 11.941294196130759
+        },
+        {
+          "on": {
+            "requests": 171,
+            "errors": 0,
+            "throughput_rps": 27.93,
+            "mean_ms": 141.9,
+            "p50_ms": 133.66,
+            "p95_ms": 221.49,
+            "p99_ms": 261.24
+          },
+          "sampler_cpu_pct": 43.2,
+          "off": {
+            "requests": 210,
+            "errors": 0,
+            "throughput_rps": 34.14,
+            "mean_ms": 115.96,
+            "p50_ms": 107.28,
+            "p95_ms": 171.35,
+            "p99_ms": 182.47
+          },
+          "overhead_pct": 18.189806678383135
+        },
+        {
+          "off": {
+            "requests": 189,
+            "errors": 0,
+            "throughput_rps": 30.99,
+            "mean_ms": 128.23,
+            "p50_ms": 126.05,
+            "p95_ms": 177.61,
+            "p99_ms": 186.01
+          },
+          "on": {
+            "requests": 145,
+            "errors": 0,
+            "throughput_rps": 23.62,
+            "mean_ms": 168.09,
+            "p50_ms": 154.69,
+            "p95_ms": 234.56,
+            "p99_ms": 264.68
+          },
+          "sampler_cpu_pct": 47.6,
+          "overhead_pct": 23.781865117779923
+        },
+        {
+          "on": {
+            "requests": 185,
+            "errors": 0,
+            "throughput_rps": 30.54,
+            "mean_ms": 130.45,
+            "p50_ms": 128.23,
+            "p95_ms": 147.39,
+            "p99_ms": 173.3
+          },
+          "sampler_cpu_pct": 41.3,
+          "off": {
+            "requests": 201,
+            "errors": 0,
+            "throughput_rps": 33.03,
+            "mean_ms": 120.36,
+            "p50_ms": 117.58,
+            "p95_ms": 152.35,
+            "p99_ms": 172.55
+          },
+          "overhead_pct": 7.538601271571299
+        },
+        {
+          "off": {
+            "requests": 201,
+            "errors": 0,
+            "throughput_rps": 32.98,
+            "mean_ms": 120.51,
+            "p50_ms": 117.58,
+            "p95_ms": 139.92,
+            "p99_ms": 165.4
+          },
+          "on": {
+            "requests": 177,
+            "errors": 0,
+            "throughput_rps": 28.92,
+            "mean_ms": 137.38,
+            "p50_ms": 136.36,
+            "p95_ms": 157.69,
+            "p99_ms": 167.69
+          },
+          "sampler_cpu_pct": 39.9,
+          "overhead_pct": 12.310491206791985
+        },
+        {
+          "on": {
+            "requests": 182,
+            "errors": 0,
+            "throughput_rps": 29.88,
+            "mean_ms": 133.01,
+            "p50_ms": 131.74,
+            "p95_ms": 153.09,
+            "p99_ms": 174.3
+          },
+          "sampler_cpu_pct": 37.8,
+          "off": {
+            "requests": 204,
+            "errors": 0,
+            "throughput_rps": 33.46,
+            "mean_ms": 118.76,
+            "p50_ms": 117.92,
+            "p95_ms": 130.78,
+            "p99_ms": 147.38
+          },
+          "overhead_pct": 10.699342498505683
+        }
+      ]
+    }
+  }
+}
