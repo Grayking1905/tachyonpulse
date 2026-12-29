@@ -252,6 +252,36 @@ All files are in [benchmarks/results/2026-12-27/](../benchmarks/results/2026-12-
 
 The appendices below copy the trial data and test output into this document.
 
+## 11. Follow-up: where the async overhead comes from (2026-12-28)
+
+Script: `benchmarks/overhead_breakdown.py`. It uses the same CPU-bound workload as section 4.2 (`/json`, 4 clients, 6 second runs), with 6 alternating pairs per arm. Each arm turns on one piece. Free memory was about 1 GB, so the run used 6 pairs instead of 10. Background CPU load was 12 to 16 %.
+
+| Arm | What runs next to the target | Median slowdown | 95 % interval | Sampler CPU (% of one core) |
+|---|---|---:|---|---:|
+| `sampler-async`, 500 Hz | Async sampler only | 16.7 % | 1.5 to 22.6 | 21 |
+| `sampler-async`, 1000 Hz | Async sampler only | 8.3 % | 3.1 to 27.0 | 30 |
+| `sampler-async`, 2000 Hz | Async sampler only | 12.1 % | 9.1 to 21.0 | 42 |
+| `sampler-threads`, 1000 Hz | Thread sampler only | 3.0 % | -21.0 to 11.8 | 24 |
+| `spin` | A process keeping one core busy, no profiler | **10.3 %** | 6.3 to 16.1 | 0 |
+| `full-api`, 1000 Hz | Full product, control plane in its own process | 8.8 % | 1.5 to 46.4 | 32 |
+| `full-inproc`, 1000 Hz | Full product, control plane in the load generator's process (as `paired.py`) | 13.8 % | 1.6 to 23.9 | 28 |
+
+The control plane used 1.8 % of one core in `full-api`.
+
+What this shows:
+
+1. The control plane is not the cause. It uses under 2 % of a core, and `full-api` costs about the same as the sampler alone.
+2. The sampler's CPU use grows with the rate (21 → 30 → 42 %), but the slowdown does not. All three rates fall between 8 and 17 %, and their intervals overlap.
+3. A process that profiles nothing and just keeps one core busy costs 10 %. So on this laptop, a CPU-bound target slows by about this much whenever any second busy process runs. The cost does not come from anything particular to async sampling.
+4. The gap between `async` (13.2 %) and `threads` (2.8 %) in section 4.2 is not confirmed. Here the thread sampler's interval spans -21 to 12 %.
+5. Running the control plane inside the load generator may add a few points (13.8 vs 8.8 %). The intervals overlap, so this is not proven.
+
+Likely mechanism, **not proven**: the i5-10210U has 4 physical cores and a shared power budget. A second busy process can lower the clock speed or share a physical core with the target. A test that pins the target and the sampler to separate physical cores would confirm or rule this out.
+
+Practical meaning: on a busy 4-core laptop, expect a CPU-bound service to run about 10 % slower while any profiler process runs beside it. A lower rate cuts the sampler's CPU use but did not measurably cut the slowdown here. Machines with spare cores should be measured separately.
+
+Raw data: [benchmarks/results/2026-12-28/](../benchmarks/results/2026-12-28/) (`overhead-breakdown.json`, `overhead-breakdown-sampler-async-500.json`, `overhead-breakdown-sampler-async-2000.json`, `overhead-breakdown.log`).
+
 ## Appendix A. Every paired trial
 
 Columns: requests per second, p50 and p99 in milliseconds. `On` is the profiled run, or the placebo run.

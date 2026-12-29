@@ -1,0 +1,775 @@
+{
+  "created_at": "2026-12-28T21:06:44+0530",
+  "os": "Windows-11-10.0.26300-SP0",
+  "cores": 8,
+  "workload": {
+    "paths": [
+      "/json"
+    ],
+    "clients": 4,
+    "seconds": 6,
+    "pairs": 6,
+    "rate_hz": 1000
+  },
+  "arms": {
+    "sampler-async": {
+      "summary": {
+        "median_overhead_pct": 8.321654142389768,
+        "bootstrap95_pct": [
+          3.0603677820321695,
+          27.02369230769231
+        ],
+        "rps_off": 30.53,
+        "rps_on": 27.31,
+        "p50_off": 129.31,
+        "p50_on": 140.015,
+        "sampler_cpu_pct": 30.049999999999997
+      },
+      "trials": [
+        {
+          "off": {
+            "requests": 182,
+            "errors": 0,
+            "throughput_rps": 29.81,
+            "mean_ms": 133.31,
+            "p50_ms": 133.52,
+            "p95_ms": 147.05,
+            "p99_ms": 151.52
+          },
+          "on": {
+            "requests": 170,
+            "errors": 0,
+            "throughput_rps": 27.88,
+            "mean_ms": 142.43,
+            "p50_ms": 138.72,
+            "p95_ms": 165.35,
+            "p99_ms": 176.22
+          },
+          "sampler_cpu_pct": 25.8,
+          "overhead_pct": 6.474337470647429
+        },
+        {
+          "on": {
+            "requests": 165,
+            "errors": 0,
+            "throughput_rps": 26.74,
+            "mean_ms": 148.16,
+            "p50_ms": 141.31,
+            "p95_ms": 193.96,
+            "p99_ms": 212.0
+          },
+          "sampler_cpu_pct": 32.8,
+          "off": {
+            "requests": 190,
+            "errors": 0,
+            "throughput_rps": 31.25,
+            "mean_ms": 127.13,
+            "p50_ms": 125.1,
+            "p95_ms": 147.81,
+            "p99_ms": 181.78
+          },
+          "overhead_pct": 14.432
+        },
+        {
+          "off": {
+            "requests": 198,
+            "errors": 0,
+            "throughput_rps": 32.55,
+            "mean_ms": 122.14,
+            "p50_ms": 118.68,
+            "p95_ms": 150.78,
+            "p99_ms": 162.08
+          },
+          "on": {
+            "requests": 177,
+            "errors": 0,
+            "throughput_rps": 29.24,
+            "mean_ms": 136.26,
+            "p50_ms": 134.57,
+            "p95_ms": 152.81,
+            "p99_ms": 179.1
+          },
+          "sampler_cpu_pct": 27.3,
+          "overhead_pct": 10.168970814132106
+        },
+        {
+          "on": {
+            "requests": 193,
+            "errors": 0,
+            "throughput_rps": 31.64,
+            "mean_ms": 125.88,
+            "p50_ms": 123.12,
+            "p95_ms": 146.72,
+            "p99_ms": 164.16
+          },
+          "sampler_cpu_pct": 26.5,
+          "off": {
+            "requests": 193,
+            "errors": 0,
+            "throughput_rps": 31.65,
+            "mean_ms": 125.64,
+            "p50_ms": 116.54,
+            "p95_ms": 170.53,
+            "p99_ms": 202.73
+          },
+          "overhead_pct": 0.03159557661926993
+        },
+        {
+          "off": {
+            "requests": 176,
+            "errors": 0,
+            "throughput_rps": 28.6,
+            "mean_ms": 138.74,
+            "p50_ms": 133.8,
+            "p95_ms": 190.1,
+            "p99_ms": 215.54
+          },
+          "on": {
+            "requests": 106,
+            "errors": 0,
+            "throughput_rps": 17.27,
+            "mean_ms": 228.33,
+            "p50_ms": 241.97,
+            "p95_ms": 298.86,
+            "p99_ms": 331.92
+          },
+          "sampler_cpu_pct": 36.9,
+          "overhead_pct": 39.61538461538462
+        },
+        {
+          "on": {
+            "requests": 93,
+            "errors": 0,
+            "throughput_rps": 14.96,
+            "mean_ms": 261.69,
+            "p50_ms": 268.23,
+            "p95_ms": 375.49,
+            "p99_ms": 495.27
+          },
+          "sampler_cpu_pct": 42.8,
+          "off": {
+            "requests": 97,
+            "errors": 0,
+            "throughput_rps": 15.93,
+            "mean_ms": 249.85,
+            "p50_ms": 271.85,
+            "p95_ms": 387.06,
+            "p99_ms": 408.57
+          },
+          "overhead_pct": 6.089139987445069
+        }
+      ]
+    },
+    "sampler-threads": {
+      "summary": {
+        "median_overhead_pct": 3.039211106818146,
+        "bootstrap95_pct": [
+          -21.006564551422315,
+          11.791961079578357
+        ],
+        "rps_off": 30.08,
+        "rps_on": 29.61,
+        "p50_off": 123.055,
+        "p50_on": 130.525,
+        "sampler_cpu_pct": 23.75
+      },
+      "trials": [
+        {
+          "off": {
+            "requests": 190,
+            "errors": 0,
+            "throughput_rps": 31.15,
+            "mean_ms": 127.62,
+            "p50_ms": 122.53,
+            "p95_ms": 155.0,
+            "p99_ms": 199.26
+          },
+          "on": {
+            "requests": 170,
+            "errors": 0,
+            "throughput_rps": 27.96,
+            "mean_ms": 142.16,
+            "p50_ms": 137.98,
+            "p95_ms": 190.61,
+            "p99_ms": 213.3
+          },
+          "sampler_cpu_pct": 23.8,
+          "overhead_pct": 10.240770465489557
+        },
+        {
+          "on": {
+            "requests": 158,
+            "errors": 0,
+            "throughput_rps": 25.64,
+            "mean_ms": 153.93,
+            "p50_ms": 136.69,
+            "p95_ms": 251.14,
+            "p99_ms": 263.5
+          },
+          "sampler_cpu_pct": 25.7,
+          "off": {
+            "requests": 120,
+            "errors": 0,
+            "throughput_rps": 19.23,
+            "mean_ms": 205.16,
+            "p50_ms": 177.18,
+            "p95_ms": 315.65,
+            "p99_ms": 395.03
+          },
+          "overhead_pct": -33.33333333333333
+        },
+        {
+          "off": {
+            "requests": 167,
+            "errors": 0,
+            "throughput_rps": 27.42,
+            "mean_ms": 144.86,
+            "p50_ms": 123.58,
+            "p95_ms": 200.63,
+            "p99_ms": 324.17
+          },
+          "on": {
+            "requests": 182,
+            "errors": 0,
+            "throughput_rps": 29.8,
+            "mean_ms": 133.72,
+            "p50_ms": 128.21,
+            "p95_ms": 172.47,
+            "p99_ms": 212.47
+          },
+          "sampler_cpu_pct": 25.7,
+          "overhead_pct": -8.679795769511301
+        },
+        {
+          "on": {
+            "requests": 180,
+            "errors": 0,
+            "throughput_rps": 29.42,
+            "mean_ms": 135.02,
+            "p50_ms": 130.12,
+            "p95_ms": 173.07,
+            "p99_ms": 181.04
+          },
+          "sampler_cpu_pct": 23.6,
+          "off": {
+            "requests": 206,
+            "errors": 0,
+            "throughput_rps": 33.95,
+            "mean_ms": 117.14,
+            "p50_ms": 114.56,
+            "p95_ms": 138.74,
+            "p99_ms": 160.57
+          },
+          "overhead_pct": 13.343151693667155
+        },
+        {
+          "off": {
+            "requests": 204,
+            "errors": 0,
+            "throughput_rps": 33.43,
+            "mean_ms": 118.94,
+            "p50_ms": 117.02,
+            "p95_ms": 134.51,
+            "p99_ms": 140.31
+          },
+          "on": {
+            "requests": 186,
+            "errors": 0,
+            "throughput_rps": 30.43,
+            "mean_ms": 130.49,
+            "p50_ms": 127.92,
+            "p95_ms": 155.1,
+            "p99_ms": 183.49
+          },
+          "sampler_cpu_pct": 23.7,
+          "overhead_pct": 8.973975471133711
+        },
+        {
+          "on": {
+            "requests": 182,
+            "errors": 0,
+            "throughput_rps": 29.85,
+            "mean_ms": 133.05,
+            "p50_ms": 130.93,
+            "p95_ms": 161.29,
+            "p99_ms": 171.48
+          },
+          "sampler_cpu_pct": 20.4,
+          "off": {
+            "requests": 178,
+            "errors": 0,
+            "throughput_rps": 29.01,
+            "mean_ms": 136.88,
+            "p50_ms": 132.83,
+            "p95_ms": 194.06,
+            "p99_ms": 212.94
+          },
+          "overhead_pct": -2.8955532574974185
+        }
+      ]
+    },
+    "spin": {
+      "summary": {
+        "median_overhead_pct": 10.268015410861642,
+        "bootstrap95_pct": [
+          6.27870605015276,
+          16.058000010110916
+        ],
+        "rps_off": 30.67,
+        "rps_on": 26.924999999999997,
+        "p50_off": 123.875,
+        "p50_on": 144.555,
+        "sampler_cpu_pct": 0.0
+      },
+      "trials": [
+        {
+          "off": {
+            "requests": 178,
+            "errors": 0,
+            "throughput_rps": 28.62,
+            "mean_ms": 137.82,
+            "p50_ms": 123.64,
+            "p95_ms": 213.77,
+            "p99_ms": 312.24
+          },
+          "on": {
+            "requests": 158,
+            "errors": 0,
+            "throughput_rps": 25.47,
+            "mean_ms": 155.29,
+            "p50_ms": 149.86,
+            "p95_ms": 206.47,
+            "p99_ms": 243.39
+          },
+          "sampler_cpu_pct": 0.0,
+          "overhead_pct": 11.00628930817611
+        },
+        {
+          "on": {
+            "requests": 108,
+            "errors": 0,
+            "throughput_rps": 17.56,
+            "mean_ms": 226.18,
+            "p50_ms": 227.5,
+            "p95_ms": 309.08,
+            "p99_ms": 313.51
+          },
+          "sampler_cpu_pct": 0.0,
+          "off": {
+            "requests": 122,
+            "errors": 0,
+            "throughput_rps": 19.88,
+            "mean_ms": 199.38,
+            "p50_ms": 199.66,
+            "p95_ms": 232.95,
+            "p99_ms": 236.24
+          },
+          "overhead_pct": 11.670020120724345
+        },
+        {
+          "off": {
+            "requests": 196,
+            "errors": 0,
+            "throughput_rps": 32.11,
+            "mean_ms": 123.81,
+            "p50_ms": 117.22,
+            "p95_ms": 167.39,
+            "p99_ms": 187.45
+          },
+          "on": {
+            "requests": 177,
+            "errors": 0,
+            "throughput_rps": 29.05,
+            "mean_ms": 137.11,
+            "p50_ms": 136.87,
+            "p95_ms": 164.81,
+            "p99_ms": 209.49
+          },
+          "sampler_cpu_pct": 0.0,
+          "overhead_pct": 9.529741513547174
+        },
+        {
+          "on": {
+            "requests": 178,
+            "errors": 0,
+            "throughput_rps": 29.11,
+            "mean_ms": 136.6,
+            "p50_ms": 137.45,
+            "p95_ms": 160.02,
+            "p99_ms": 163.74
+          },
+          "sampler_cpu_pct": 0.0,
+          "off": {
+            "requests": 190,
+            "errors": 0,
+            "throughput_rps": 30.99,
+            "mean_ms": 128.11,
+            "p50_ms": 122.62,
+            "p95_ms": 170.61,
+            "p99_ms": 220.44
+          },
+          "overhead_pct": 6.066473055824462
+        },
+        {
+          "off": {
+            "requests": 185,
+            "errors": 0,
+            "throughput_rps": 30.35,
+            "mean_ms": 131.01,
+            "p50_ms": 130.6,
+            "p95_ms": 159.93,
+            "p99_ms": 181.1
+          },
+          "on": {
+            "requests": 174,
+            "errors": 0,
+            "throughput_rps": 28.38,
+            "mean_ms": 139.66,
+            "p50_ms": 139.25,
+            "p95_ms": 163.69,
+            "p99_ms": 172.48
+          },
+          "sampler_cpu_pct": 0.0,
+          "overhead_pct": 6.490939044481059
+        },
+        {
+          "on": {
+            "requests": 154,
+            "errors": 0,
+            "throughput_rps": 25.33,
+            "mean_ms": 156.7,
+            "p50_ms": 156.07,
+            "p95_ms": 192.57,
+            "p99_ms": 213.74
+          },
+          "sampler_cpu_pct": 0.0,
+          "off": {
+            "requests": 194,
+            "errors": 0,
+            "throughput_rps": 31.84,
+            "mean_ms": 124.67,
+            "p50_ms": 124.11,
+            "p95_ms": 142.86,
+            "p99_ms": 183.38
+          },
+          "overhead_pct": 20.44597989949749
+        }
+      ]
+    },
+    "full-inproc": {
+      "summary": {
+        "median_overhead_pct": 13.849383795553639,
+        "bootstrap95_pct": [
+          1.610469832743083,
+          23.850058154906087
+        ],
+        "rps_off": 32.885000000000005,
+        "rps_on": 28.825000000000003,
+        "p50_off": 118.91499999999999,
+        "p50_on": 134.385,
+        "sampler_cpu_pct": 28.299999999999997
+      },
+      "trials": [
+        {
+          "off": {
+            "requests": 201,
+            "errors": 0,
+            "throughput_rps": 32.99,
+            "mean_ms": 120.48,
+            "p50_ms": 118.49,
+            "p95_ms": 137.9,
+            "p99_ms": 150.93
+          },
+          "on": {
+            "requests": 158,
+            "errors": 0,
+            "throughput_rps": 25.77,
+            "mean_ms": 153.85,
+            "p50_ms": 135.13,
+            "p95_ms": 241.62,
+            "p99_ms": 363.33
+          },
+          "windows": 2,
+          "sampler_cpu_pct": 31.2,
+          "overhead_pct": 21.885419824189157
+        },
+        {
+          "on": {
+            "requests": 172,
+            "errors": 0,
+            "throughput_rps": 28.23,
+            "mean_ms": 141.1,
+            "p50_ms": 136.97,
+            "p95_ms": 174.02,
+            "p99_ms": 183.08
+          },
+          "windows": 2,
+          "sampler_cpu_pct": 25.3,
+          "off": {
+            "requests": 205,
+            "errors": 0,
+            "throughput_rps": 33.69,
+            "mean_ms": 118.03,
+            "p50_ms": 114.5,
+            "p95_ms": 144.81,
+            "p99_ms": 152.17
+          },
+          "overhead_pct": 16.20658949243098
+        },
+        {
+          "off": {
+            "requests": 178,
+            "errors": 0,
+            "throughput_rps": 28.64,
+            "mean_ms": 137.43,
+            "p50_ms": 124.72,
+            "p95_ms": 203.31,
+            "p99_ms": 222.36
+          },
+          "on": {
+            "requests": 185,
+            "errors": 0,
+            "throughput_rps": 30.26,
+            "mean_ms": 131.25,
+            "p50_ms": 130.44,
+            "p95_ms": 153.46,
+            "p99_ms": 176.41
+          },
+          "windows": 2,
+          "sampler_cpu_pct": 28.9,
+          "overhead_pct": -5.656424581005592
+        },
+        {
+          "on": {
+            "requests": 180,
+            "errors": 0,
+            "throughput_rps": 29.42,
+            "mean_ms": 134.99,
+            "p50_ms": 133.64,
+            "p95_ms": 158.53,
+            "p99_ms": 191.48
+          },
+          "windows": 2,
+          "sampler_cpu_pct": 27.7,
+          "off": {
+            "requests": 202,
+            "errors": 0,
+            "throughput_rps": 33.24,
+            "mean_ms": 119.59,
+            "p50_ms": 117.6,
+            "p95_ms": 144.37,
+            "p99_ms": 164.18
+          },
+          "overhead_pct": 11.492178098676298
+        },
+        {
+          "off": {
+            "requests": 200,
+            "errors": 0,
+            "throughput_rps": 32.78,
+            "mean_ms": 121.24,
+            "p50_ms": 119.34,
+            "p95_ms": 143.87,
+            "p99_ms": 151.47
+          },
+          "on": {
+            "requests": 182,
+            "errors": 0,
+            "throughput_rps": 29.87,
+            "mean_ms": 132.61,
+            "p50_ms": 128.08,
+            "p95_ms": 165.35,
+            "p99_ms": 186.37
+          },
+          "windows": 2,
+          "sampler_cpu_pct": 25.5,
+          "overhead_pct": 8.877364246491759
+        },
+        {
+          "on": {
+            "requests": 142,
+            "errors": 0,
+            "throughput_rps": 23.22,
+            "mean_ms": 170.42,
+            "p50_ms": 152.79,
+            "p95_ms": 260.19,
+            "p99_ms": 298.71
+          },
+          "windows": 2,
+          "sampler_cpu_pct": 36.1,
+          "off": {
+            "requests": 190,
+            "errors": 0,
+            "throughput_rps": 31.3,
+            "mean_ms": 126.95,
+            "p50_ms": 124.48,
+            "p95_ms": 150.77,
+            "p99_ms": 162.39
+          },
+          "overhead_pct": 25.814696485623013
+        }
+      ]
+    },
+    "full-api": {
+      "summary": {
+        "median_overhead_pct": 8.840092831523766,
+        "bootstrap95_pct": [
+          1.505876528733019,
+          46.3777022662313
+        ],
+        "rps_off": 32.345,
+        "rps_on": 25.85,
+        "p50_off": 120.47999999999999,
+        "p50_on": 140.88,
+        "sampler_cpu_pct": 32.2,
+        "control_plane_cpu_pct": 1.8
+      },
+      "trials": [
+        {
+          "off": {
+            "requests": 198,
+            "errors": 0,
+            "throughput_rps": 32.68,
+            "mean_ms": 121.62,
+            "p50_ms": 118.47,
+            "p95_ms": 142.75,
+            "p99_ms": 174.97
+          },
+          "on": {
+            "requests": 178,
+            "errors": 0,
+            "throughput_rps": 29.24,
+            "mean_ms": 135.82,
+            "p50_ms": 131.57,
+            "p95_ms": 166.54,
+            "p99_ms": 205.32
+          },
+          "windows": 2,
+          "sampler_cpu_pct": 26.5,
+          "control_plane_cpu_pct": 1.8,
+          "overhead_pct": 10.526315789473683
+        },
+        {
+          "on": {
+            "requests": 182,
+            "errors": 0,
+            "throughput_rps": 30.11,
+            "mean_ms": 132.33,
+            "p50_ms": 129.8,
+            "p95_ms": 156.95,
+            "p99_ms": 175.58
+          },
+          "windows": 2,
+          "sampler_cpu_pct": 30.6,
+          "control_plane_cpu_pct": 1.8,
+          "off": {
+            "requests": 198,
+            "errors": 0,
+            "throughput_rps": 32.43,
+            "mean_ms": 122.06,
+            "p50_ms": 119.94,
+            "p95_ms": 147.96,
+            "p99_ms": 161.0
+          },
+          "overhead_pct": 7.153869873573848
+        },
+        {
+          "off": {
+            "requests": 198,
+            "errors": 0,
+            "throughput_rps": 32.52,
+            "mean_ms": 122.27,
+            "p50_ms": 117.28,
+            "p95_ms": 158.37,
+            "p99_ms": 180.86
+          },
+          "on": {
+            "requests": 90,
+            "errors": 0,
+            "throughput_rps": 14.51,
+            "mean_ms": 271.61,
+            "p50_ms": 291.4,
+            "p95_ms": 363.38,
+            "p99_ms": 395.78
+          },
+          "windows": 2,
+          "sampler_cpu_pct": 38.7,
+          "control_plane_cpu_pct": 1.5,
+          "overhead_pct": 55.381303813038144
+        },
+        {
+          "on": {
+            "requests": 109,
+            "errors": 0,
+            "throughput_rps": 17.41,
+            "mean_ms": 226.29,
+            "p50_ms": 218.49,
+            "p95_ms": 360.99,
+            "p99_ms": 404.82
+          },
+          "windows": 2,
+          "sampler_cpu_pct": 41.0,
+          "control_plane_cpu_pct": 2.2,
+          "off": {
+            "requests": 170,
+            "errors": 0,
+            "throughput_rps": 27.8,
+            "mean_ms": 142.86,
+            "p50_ms": 125.79,
+            "p95_ms": 258.36,
+            "p99_ms": 311.67
+          },
+          "overhead_pct": 37.37410071942446
+        },
+        {
+          "off": {
+            "requests": 198,
+            "errors": 0,
+            "throughput_rps": 32.26,
+            "mean_ms": 122.89,
+            "p50_ms": 121.02,
+            "p95_ms": 147.7,
+            "p99_ms": 165.78
+          },
+          "on": {
+            "requests": 185,
+            "errors": 0,
+            "throughput_rps": 30.22,
+            "mean_ms": 131.89,
+            "p50_ms": 127.33,
+            "p95_ms": 158.71,
+            "p99_ms": 185.67
+          },
+          "windows": 2,
+          "sampler_cpu_pct": 26.9,
+          "control_plane_cpu_pct": 2.0,
+          "overhead_pct": 6.323620582765033
+        },
+        {
+          "on": {
+            "requests": 138,
+            "errors": 0,
+            "throughput_rps": 22.46,
+            "mean_ms": 176.16,
+            "p50_ms": 150.19,
+            "p95_ms": 302.74,
+            "p99_ms": 324.27
+          },
+          "windows": 2,
+          "sampler_cpu_pct": 33.8,
+          "control_plane_cpu_pct": 1.8,
+          "off": {
+            "requests": 133,
+            "errors": 0,
+            "throughput_rps": 21.74,
+            "mean_ms": 183.27,
+            "p50_ms": 142.9,
+            "p95_ms": 318.83,
+            "p99_ms": 359.82
+          },
+          "overhead_pct": -3.311867525298995
+        }
+      ]
+    }
+  }
+}
