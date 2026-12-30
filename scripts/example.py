@@ -8,7 +8,7 @@ import httpx
 import psutil
 from websockets.asyncio.client import connect
 
-from tachyonpulse.config import REPO_ROOT, Settings
+from tachyonpulse.config import REPO_ROOT, Settings, interpreter_env
 
 UI = "http://127.0.0.1:5173"
 TARGET = "http://127.0.0.1:8766"
@@ -132,7 +132,7 @@ if __name__ == "__main__":
     OUTPUT.mkdir(parents=True, exist_ok=True)
     process = psutil.Popen([Settings.from_env().tachyon_python, "-m", "uvicorn", "demo_target.app:app",
                             "--port", "8766", "--host", "127.0.0.1", "--loop", "asyncio",
-                            "--log-level", "warning"], cwd=REPO_ROOT)
+                            "--log-level", "warning"], cwd=REPO_ROOT, env=interpreter_env())
     try:
         asyncio.run(exercise(process))
     finally:

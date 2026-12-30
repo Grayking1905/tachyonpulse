@@ -10,7 +10,7 @@ from statistics import mean
 
 from pydantic import BaseModel, Field, ValidationError
 
-from ..config import REPO_ROOT
+from ..config import REPO_ROOT, interpreter_env
 from ..errors import InvalidRequest
 from ..recorder import INTERVAL_MS
 from ..storage.profile_store import new_id
@@ -39,7 +39,7 @@ class Recording(BaseModel):
 async def demo(python):
     try:
         proc = await asyncio.create_subprocess_exec(
-            python, "-m", "demo_target.exercise", cwd=REPO_ROOT,
+            python, "-m", "demo_target.exercise", cwd=REPO_ROOT, env=interpreter_env(),
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
         try:
             out, _ = await asyncio.wait_for(proc.communicate(), timeout=60)

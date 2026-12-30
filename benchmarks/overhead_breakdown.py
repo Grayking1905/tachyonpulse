@@ -33,7 +33,7 @@ from fastapi.testclient import TestClient
 
 from load_test import run
 from tachyonpulse.api import create_app
-from tachyonpulse.config import REPO_ROOT, Settings
+from tachyonpulse.config import REPO_ROOT, Settings, interpreter_env
 
 TARGET_PORT, API_PORT = 8770, 8772
 PATHS = ["/json"]
@@ -107,7 +107,7 @@ def sampler_loop(python, pid, mode, rate, out):
         while not done.is_set():
             proc = subprocess.Popen([python, "-m", "profiling.sampling", "attach", "-d", "2", "-r", str(rate),
                                      "--collapsed", "-o", str(out), *SAMPLER_FLAGS[mode], str(pid)],
-                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=interpreter_env())
             while proc.poll() is None:
                 if done.wait(0.05):
                     proc.kill()  # the sampler only, never the target
@@ -209,7 +209,7 @@ def main():
     base = f"http://127.0.0.1:{TARGET_PORT}"
     target = psutil.Popen([python, "-m", "uvicorn", "demo_target.app:app", "--host", "127.0.0.1", "--port",
                            str(TARGET_PORT), "--loop", "asyncio", "--log-level", "warning"],
-                          cwd=REPO_ROOT, stdout=subprocess.DEVNULL)
+                          cwd=REPO_ROOT, env=interpreter_env(), stdout=subprocess.DEVNULL)
     results = {"created_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "os": platform.platform(), "cores": os.cpu_count(),
                "workload": {"paths": PATHS, "clients": CLIENTS, "seconds": args.seconds, "pairs": args.pairs,
                             "rate_hz": args.rate}, "arms": {}}

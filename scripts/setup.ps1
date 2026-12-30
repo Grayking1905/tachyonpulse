@@ -1,15 +1,22 @@
 # Recreates both Python environments and installs frontend dependencies (Windows PowerShell).
-# Requires uv and Node 24.15+.
+# Requires Node 24.15+ and a uv release that knows CPython 3.15.3 (December 2026 or later: `uv self update`).
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path $PSScriptRoot -Parent)
 
-uv python install 3.15
-# CPython 3.15 environment: runs the demo target and the Tachyon sampler (profiling.sampling).
-uv venv .venv --python 3.15
-uv pip install --python .venv\Scripts\python.exe starlette uvicorn "anyio<4.13"
-# Stable environment: runs the FastAPI control plane (pydantic-core does not load on 3.15.0a6 yet).
-uv venv .venv-backend --python 3.14
-uv pip install --python .venv-backend\Scripts\python.exe -e ".\backend[dev]"
+function Run([string]$what, [scriptblock]$cmd) {
+    & $cmd
+    if ($LASTEXITCODE -ne 0) { throw "$what failed (exit $LASTEXITCODE)" }
+}
+
+Run "Installing CPython 3.15.3 (if this fails, run: uv self update)" { uv python install 3.15.3 3.14 }
+# CPython 3.15 environment: the PID attachment engine (Tachyon), the FastAPI demo target, and the
+# whole backend, so `.venv\Scripts\tachyonpulse.exe` is a Python 3.15 CLI.
+Run "Creating .venv" { uv venv .venv --python 3.15.3 }
+Run "Installing the backend into .venv" { uv pip install --python .venv\Scripts\python.exe -e ".\backend[dev]" }
+# Second environment on 3.14: the same API, CLI and tests on a stable interpreter (CI uses it).
+Run "Creating .venv-backend" { uv venv .venv-backend --python 3.14 }
+Run "Installing the backend into .venv-backend" { uv pip install --python .venv-backend\Scripts\python.exe -e ".\backend[dev]" }
+Run "Checking the sampler" { .venv\Scripts\python.exe backend\tachyonpulse\samplers\tachyon_agent.py check }
 Push-Location frontend
 try {
     npm.cmd ci

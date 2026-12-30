@@ -10,7 +10,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ..config import Settings
+from ..config import Settings, interpreter_env
 from ..core.process_manager import TargetInfo, still_same_process
 from ..errors import Conflict, InvalidRequest, NotFound
 from ..reports.application import Recording, save_recording
@@ -20,6 +20,24 @@ from ..storage.repositories import Repository
 log = logging.getLogger(__name__)
 STARTUP_SECONDS = 12
 FINAL_STATES = {"completed", "failed"}
+
+
+def _read_status(path: Path) -> dict:
+    """The worker's status file, or {} while it is missing or being replaced.
+
+    On Windows, reading a file at the moment another process replaces it raises PermissionError.
+    """
+    try:
+        return json.loads(path.read_bytes()) if path.exists() else {}
+    except PermissionError:
+        return {}
+
+
+def _remove(path: Path) -> None:
+    try:
+        path.unlink(missing_ok=True)
+    except PermissionError:
+        pass  # still held by the worker; removed on a later round
 
 
 @dataclass
@@ -113,7 +131,7 @@ class TrafficMonitor:
         child = await asyncio.create_subprocess_exec(
             python, "-I", "-c", "import sys; sys.remote_exec(int(sys.argv[1]), sys.argv[2])",
             str(session.target.pid), str(script), stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE, env=interpreter_env(),
         )
         try:
             _, stderr = await asyncio.wait_for(child.communicate(), timeout=6)
@@ -153,15 +171,23 @@ class TrafficMonitor:
                 return
             script = self._write_bootstrap(session, startup_deadline, deadline)
             await self._attach(session, python, script)
+            saved: set[str] = set()
             while True:
-                status = json.loads(status_path.read_bytes()) if status_path.exists() else {}
+                status = _read_status(status_path)
                 if status:
                     acknowledged = True
                 for path in sorted(session.directory.glob("window-*.json")):
-                    report = await asyncio.to_thread(self._save_window, path)
+                    if path.name in saved:
+                        _remove(path)
+                        continue
+                    try:
+                        report = await asyncio.to_thread(self._save_window, path)
+                    except PermissionError:
+                        continue  # Windows: the worker is still replacing this file; read it next round
                     session.reports.append(report)
-                    # Transfer committed. Avoid reading a window again, including if cleanup fails.
-                    path.unlink()
+                    # Transfer committed. Never read a window again, even if removing it fails.
+                    saved.add(path.name)
+                    _remove(path)
                 state = status.get("state")
                 if state in FINAL_STATES:
                     session.state, session.detail = state, status.get("detail")

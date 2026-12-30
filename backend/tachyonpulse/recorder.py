@@ -37,6 +37,8 @@ class RouteRecorder:
             endpoint = getattr(route, "endpoint", None)
             if isinstance(template, str) and template.startswith("/") and endpoint:
                 self._templates.setdefault(id(endpoint), set()).add(template)
+                if getattr(route, "include_in_schema", True) is False:
+                    continue  # FastAPI docs and other hidden routes are recorded but not expected
                 for method in sorted(getattr(route, "methods", None) or []):
                     if method not in ("HEAD", "OPTIONS"):
                         self._inventory.add(f"{method} {template}")

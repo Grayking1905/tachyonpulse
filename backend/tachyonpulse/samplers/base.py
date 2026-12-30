@@ -29,6 +29,7 @@ class CaptureResult:
     status: Literal["complete", "partial", "empty"] = "complete"
     diagnostics: list[str] = field(default_factory=list)
     effective_rate_hz: float | None = None  # measured by the sampler; None when it did not report one
+    thread_stacks: list[StackRecord] | None = None  # `combined` mode: every thread, same ticks as `stacks`
 
 
 class Sampler(Protocol):
