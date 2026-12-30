@@ -125,6 +125,31 @@ def test_combined_mode_streams_threads_and_await_chains_every_window(target, tmp
     assert last["blocker_detection"]["available"]
 
 
+def test_watchdog_dumps_when_the_health_check_times_out(target, tmp_path):
+    base, pid = target
+    port = int(base.rsplit(":", 1)[1])
+    creation = __import__("psutil").Process(pid).create_time()
+    with TestClient(create_app(Settings(data_dir=tmp_path / "d", tachyon_python=PY315))) as c:
+        r = c.post("/api/health-targets", json={"pid": pid, "target_create_time": creation,
+                                                "url": f"http://127.0.0.1:{port}/health", "interval_seconds": 0.5,
+                                                "timeout_ms": 300, "failure_threshold": 5, "cooldown_seconds": 60})
+        assert r.status_code == 201, r.text
+        hang = threading.Thread(target=lambda: httpx.get(f"{base}/hang", timeout=15), daemon=True)
+        hang.start()
+        deadline = time.time() + 15
+        dumps = []
+        while time.time() < deadline and not dumps:
+            time.sleep(0.25)
+            dumps = c.get("/api/dumps").json()["dumps"]
+        hang.join()
+    assert dumps, "no dump after a timed-out health check"
+    dump = dumps[0]
+    assert dump["status"] == "complete" and "timed out" in dump["reason"]  # one timeout, not five failures
+    with TestClient(create_app(Settings(data_dir=tmp_path / "d", tachyon_python=PY315))) as c:
+        text = c.get(f"/api/dumps/{dump['id']}").json()["text"]
+    assert "in hang" in text  # the hung handler is in the saved traceback
+
+
 def test_missing_and_foreign_targets_have_distinct_errors(tmp_path):
     with TestClient(create_app(Settings(data_dir=tmp_path / "d", tachyon_python=PY315))) as c:
         r = c.post("/api/sessions", json={"pid": 4_000_000, "mode": "async"})

@@ -12,7 +12,7 @@ const NAV: { to: string; label: string; icon: string; group?: string }[] = [
   { to: "/live", label: "Live Profiler", icon: "flame" },
   { to: "/async", label: "Async Inspector", icon: "tasks" },
   { to: "/threads", label: "Thread Inspector", icon: "threads" },
-  { to: "/alerts", label: "Blocker Alerts", icon: "alert" },
+  { to: "/alerts", label: "Event Loop Blockers", icon: "alert" },
   { to: "/diff", label: "Differential", icon: "diff" },
   { to: "/folded", label: "Folded Profile", icon: "flame" },
   { to: "/snapshots", label: "Snapshots", icon: "history", group: "History" },

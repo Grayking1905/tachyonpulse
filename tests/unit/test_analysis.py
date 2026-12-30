@@ -92,6 +92,13 @@ def test_negative_controls_not_flagged():
     assert _detect(idle).alerts == []
 
 
+def test_event_loop_transport_calls_not_flagged():
+    # Seen on CPython 3.15.3 / Windows: the proactor's overlapped send is asyncio machinery, not a blocker.
+    send = "tid:1;<task>:T:0;h.py:run_asgi:1;windows_events.py:IocpProactor.send:543 500\n"
+    recv = "tid:1;<task>:T:0;h.py:run_asgi:1;selector_events.py:_SelectorSocketTransport.write:1100 500\n"
+    assert _detect(send).alerts == [] and _detect(recv).alerts == []
+
+
 def test_below_threshold_not_flagged():
     text = "tid:1;<task>:T:0;h.py:run_asgi:1;app.py:block:32 10\n"
     assert _detect(text, threshold_ms=20).alerts == []

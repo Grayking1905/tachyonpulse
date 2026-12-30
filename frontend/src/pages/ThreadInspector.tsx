@@ -8,8 +8,11 @@ const clean = (l: string) => l.replace(/ \(.*\)$/, "");
 export default function ThreadInspector() {
   const { shown: s } = useProfiling();
   const [selected, setSelected] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
   const v = s?.threads;
-  const rows = v?.threads ?? [];
+  const q = query.trim().toLowerCase();
+  const rows = (v?.threads ?? []).filter((t) => !q || t.thread_id.includes(q)
+    || t.stacks.some((st) => st.frames.some((f) => f.toLowerCase().includes(q))));
   const current = rows.find((t) => t.thread_id === selected) ?? rows[0];
 
   return (
@@ -24,11 +27,12 @@ export default function ThreadInspector() {
               : s.mode.startsWith("async") ? " Async modes only observe the event-loop thread; use Threads or Async + threads mode to see workers." : ""}</div>
           {s.thread_flamegraph && <section className="card">
             <h3>All threads (same ticks as the async view)</h3>
-            <FlameGraph root={s.thread_flamegraph} unit="samples, every OS thread" ariaLabel="Thread flame graph" />
+            <FlameGraph root={s.thread_flamegraph} search={query} unit="samples, every OS thread" ariaLabel="Thread flame graph" />
           </section>}
           <div className="grid cols-2">
             <section className="card">
-              <h3>Threads ({v.thread_count})</h3>
+              <div className="row between"><h3>Threads ({v.thread_count})</h3>
+                <input type="search" placeholder="Search frames or thread ID" aria-label="Search threads" value={query} onChange={(e) => setQuery(e.target.value)} /></div>
               <div className="table-wrap">
                 <table className="data">
                   <thead><tr><th>Thread</th><th className="num">Samples</th><th className="num">Share</th><th>Top frame</th></tr></thead>

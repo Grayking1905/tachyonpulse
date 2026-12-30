@@ -2,6 +2,7 @@
 import asyncio
 import json
 import math
+import os
 import time
 
 import httpx
@@ -10,7 +11,8 @@ from websockets.asyncio.client import connect
 
 from tachyonpulse.config import REPO_ROOT, Settings, interpreter_env
 
-UI = "http://127.0.0.1:5173"
+# The dashboard (or `vite preview`) that proxies /api and /ws to the API. Override with TACHYONPULSE_UI.
+UI = os.environ.get("TACHYONPULSE_UI", "http://127.0.0.1:5173").rstrip("/")
 TARGET = "http://127.0.0.1:8766"
 OUTPUT = REPO_ROOT / "data" / "example"
 
@@ -58,7 +60,7 @@ async def exercise(proc):
             tasks = [asyncio.create_task(worker()) for _ in range(4)]
             try:
                 async with (asyncio.timeout(40),
-                            connect(f"ws://127.0.0.1:5173/ws/sessions/{sid}", origin=UI,
+                            connect(UI.replace("http", "ws", 1) + f"/ws/sessions/{sid}", origin=UI,
                                     proxy=None, max_size=20_000_000) as ws):
                     if token:
                         await ws.send(json.dumps({"type": "auth", "token": token}))

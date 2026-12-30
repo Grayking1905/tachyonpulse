@@ -124,7 +124,7 @@ Open **<http://127.0.0.1:5173>**.
 .\.venv-backend\Scripts\python.exe benchmarks/load_test.py --seconds 60 --paths /block /json /fast
 ```
 
-Profile it in **async** mode and open **Blocker Alerts**. You should see a potential blocker at `block (app.py:148)`, a hidden
+Profile it in **async** mode and open **Event Loop Blockers**. You should see a potential blocker at `block (app.py:148)`, a hidden
 `time.sleep(0.05)` inside an `async def`, and another at `raw_decode` for synchronous JSON parsing. `/fix` and `/threaded`
 are the negative controls and are not flagged.
 
@@ -261,7 +261,7 @@ Press **Ctrl+K** to jump to any view. Light, dark and system themes are in the t
 | | **Live Profiler** | `/live` | Flame graph of the latest window, hotspots, top blocker alerts. |
 | | **Async Inspector** | `/async` | Per-task samples and the logical await-chain tree. |
 | | **Thread Inspector** | `/threads` | Threads as reported by the profiler, with top stacks. |
-| | **Blocker Alerts** | `/alerts` | Filter by confidence and kind. Call path, evidence, limitations. |
+| | **Event Loop Blockers** | `/alerts` | Search, filter by confidence and kind. Call path, evidence, limitations. |
 | | **Differential** | `/diff` | Baseline vs current (for example Commit A vs Commit B): functions that regressed in CPU time, added and removed paths. |
 | | **Folded Profile** | `/folded` | Static folded-stack profiles drawn with `d3-flame-graph`. Open stored profiles or `.collapsed` files; save them for comparison. |
 | History | **Snapshots** | `/snapshots` | Session history and saved profiles. Opening one never interrupts a live session. |
@@ -273,7 +273,7 @@ Press **Ctrl+K** to jump to any view. Light, dark and system themes are in the t
 
 1. **Overview → New session → Python process**, choose the worker, press **Profile PID** (async, 1 kHz, 2 s windows).
 2. **Live Profiler:** search for a suspect function. A wide frame low in the graph with no children is code running without awaiting.
-3. **Blocker Alerts:** read the call path and the cumulative sample evidence, for example "≈ 51 ms cumulative at 1 kHz".
+3. **Event Loop Blockers:** read the call path and the cumulative sample evidence, for example "≈ 51 ms cumulative at 1 kHz".
 4. **Save profile**, ship your fix through your normal release, capture again under comparable traffic, save that too.
 5. **Differential:** compare the two. A shrinking `block` frame is a green fix. A growing sibling may just be the work that now gets a larger share.
 6. **Hung Snapshots:** if the service stops responding, add a watchdog or capture a dump and read the thread and async stacks.
@@ -347,6 +347,7 @@ All settings are optional environment variables (see `.env.example`). The API do
 | `TACHYONPULSE_MAX_CONCURRENT_CAPTURES` | `2` | Global cap on simultaneous real captures |
 | `TACHYONPULSE_RETENTION_DAYS` | `0` (keep everything) | Delete sessions, unsaved windows, dumps, reports and audit events older than this many days, at startup and then hourly. Saved profiles, their sessions, running sessions and watchdog targets are kept. |
 | `TACHYONPULSE_HOST`, `TACHYONPULSE_PORT` | `127.0.0.1`, `8000` | Only the bind address **reported** by `/api/health`. The real address comes from the `uvicorn` or `tachyonpulse serve` flags, so keep them in agreement. |
+| `TACHYONPULSE_CORS_ORIGINS` | `http://127.0.0.1:5173,http://localhost:5173` | Dashboard origins the API accepts (REST CORS, WebSocket and traffic checks). Comma-separated. Set it when the dashboard runs on another port. |
 | `TACHYONPULSE_BACKEND` | `http://127.0.0.1:8000` | Where the Vite dev server finds the API |
 
 <details>
@@ -629,6 +630,7 @@ and the dashboard's light and dark theme tokens.
 | [docs/project_context.md](docs/project_context.md) | Research notes: Tachyon, PEP 799 and 831, sampling trade-offs, risks, four-week plan |
 | [docs/TachyonPulse_FULL_PROJECT_GUIDE.md](docs/TachyonPulse_FULL_PROJECT_GUIDE.md) | Full architecture, module guide, schemas, API and WebSocket contracts, roadmap |
 | [docs/API_PERFORMANCE.md](docs/API_PERFORMANCE.md) | Recording route timing, privacy, reading the report |
+| [docs/FEATURES.md](docs/FEATURES.md) | Each feature of the brief, where it lives, the test that proves it, and the remaining differences |
 | [docs/BENCHMARK_REPORT.md](docs/BENCHMARK_REPORT.md) | Test results, measured overhead and component timings |
 | [docs/VERIFICATION.md](docs/VERIFICATION.md) | What was run, with measured results and caveats |
 | [database/README.md](database/README.md) | MySQL and PostgreSQL schema handoff |
