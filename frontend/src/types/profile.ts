@@ -1,7 +1,8 @@
 // Mirrors the backend contract (schema_version 1). Fields the backend cannot
 // know are nullable; nothing is invented on the client.
 
-export type CaptureMode = "async" | "async_all" | "threads" | "cpu";
+// combined = async running tasks and every OS thread, sampled in the same ticks.
+export type CaptureMode = "async" | "async_all" | "threads" | "cpu" | "combined";
 export type Confidence = "low" | "medium" | "high";
 
 export interface FlameNode {
@@ -96,6 +97,8 @@ export interface SnapshotData {
   total_samples: number;
   count_unit: string;
   flamegraph: FlameNode | null;
+  /** combined mode: every OS thread from the same ticks as the async stacks */
+  thread_flamegraph?: FlameNode | null;
   hotspots: Hotspot[];
   threads: ThreadsView;
   tasks: TasksView;

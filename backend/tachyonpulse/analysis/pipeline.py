@@ -42,7 +42,10 @@ def analyze(snap: ProfileSnapshot, threshold_ms: float) -> tuple[dict, list[Aler
         "count_unit": snap.count_unit,
         "flamegraph": tree,
         "hotspots": hotspots(folded) if folded else [],
-        "threads": summarize_threads(snap.stacks),
+        # `combined` mode carries every OS thread from the same ticks as the async await chains.
+        "threads": summarize_threads(snap.thread_stacks if snap.thread_stacks is not None else snap.stacks),
+        "thread_flamegraph": build_flamegraph(aggregate_by_frames(snap.thread_stacks))
+        if snap.thread_stacks else None,
         "tasks": summarize_tasks(snap.stacks),
         "alerts": [a.model_dump() for a in detection.alerts],
         "blocker_detection": {"available": detection.available, "reason": detection.reason,

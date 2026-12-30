@@ -92,6 +92,27 @@ def parse_folded_stacks(text: str) -> list[StackRecord]:
     ]
 
 
+def to_folded(stacks: list[StackRecord]) -> str:
+    """Write stacks back in Tachyon's collapsed format; parse_folded_stacks(to_folded(s)) == s."""
+    lines = []
+    for rec in sorted(stacks, key=lambda r: -r.samples):
+        parts = [f"tid:{rec.thread_id}"] if rec.thread_id else []
+        task_written = False
+        for label in rec.frames:
+            if label == TASK_LABEL:
+                parts.append(f"<task>:{rec.task if rec.task and not task_written else 'task'}:0")
+                task_written = True
+                continue
+            name, loc = split_label(label)
+            if loc and ":" in loc:
+                filename, _, line = loc.rpartition(":")
+                parts.append(f"{filename}:{name}:{line}" if line.isdigit() else label)
+            else:
+                parts.append(label)
+        lines.append(f"{';'.join(parts)} {rec.samples}")
+    return "\n".join(lines) + ("\n" if lines else "")
+
+
 def aggregate_by_frames(stacks: list[StackRecord]) -> dict[tuple[str, ...], int]:
     """Merge records that share a call path, ignoring thread and task identity."""
     out: dict[tuple[str, ...], int] = defaultdict(int)

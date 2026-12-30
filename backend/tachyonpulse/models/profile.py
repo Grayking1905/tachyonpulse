@@ -4,7 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-CaptureMode = Literal["async", "async_all", "threads", "cpu"]
+# combined = async running tasks and all OS threads, sampled in the same ticks.
+CaptureMode = Literal["async", "async_all", "threads", "cpu", "combined"]
 Provider = Literal["tachyon", "demo", "pyspy"]
 
 
@@ -38,6 +39,8 @@ class ProfileSnapshot(BaseModel):
     count_unit: str = "samples"
     status: Literal["complete", "partial", "empty"] = "complete"
     stacks: list[StackRecord]
+    # `combined` mode only: every OS thread, read in the same ticks as the async `stacks`.
+    thread_stacks: list[StackRecord] | None = None
     metrics: dict | None = None
     diagnostics: list[str] = Field(default_factory=list)
     refresh_gap_seconds: float | None = None

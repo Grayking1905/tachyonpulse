@@ -50,7 +50,8 @@ def processes() -> None:
 
 
 @app.command()
-def attach(pid: int, mode: str = "async", rate: str = "1khz", duration: int = typer.Option(10, min=1, max=60),
+def attach(pid: int, mode: str = typer.Option("async", help="async | async_all | threads | cpu | combined"),
+           rate: str = "1khz", duration: int = typer.Option(10, min=1, max=60),
            out: Path = typer.Option(None, help="Write the analyzed profile JSON here"),
            threshold_ms: float = 20.0) -> None:
     """Capture one window from PID and print the top hotspots."""
@@ -73,9 +74,13 @@ def attach(pid: int, mode: str = "async", rate: str = "1khz", duration: int = ty
                            elapsed_seconds=res.elapsed_seconds, requested_sampling_rate_hz=rate_hz,
                            effective_sampling_rate_hz=res.effective_rate_hz,
                            total_samples=total_samples(res.stacks), captured_at=res.ended_at,
-                           runtime=res.runtime, status=res.status, stacks=res.stacks)
+                           runtime=res.runtime, status=res.status, stacks=res.stacks,
+                           thread_stacks=res.thread_stacks)
     payload, _ = analyze(snap, threshold_ms)
     typer.echo(f"{snap.total_samples} samples ({snap.status}) in {res.elapsed_seconds}s")
+    if res.thread_stacks is not None:
+        typer.echo(f"  + {total_samples(res.thread_stacks)} thread samples from the same ticks "
+                   f"({payload['threads']['thread_count']} threads)")
     for h in payload["hotspots"][:10]:
         typer.echo(f"  {h['self_pct']:>6}%  {h['name']}  {h['location'] or ''}")
     for a in payload["alerts"]:

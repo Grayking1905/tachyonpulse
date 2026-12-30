@@ -222,8 +222,8 @@ flowchart LR
 
 ### Capture modes
 
-Each mode makes the same reads as the matching `profiling.sampling attach` flags on CPython 3.15.3. `--async-aware` cannot be combined with `--mode` or
-`--all-threads`, so async and thread views are separate modes.
+Each mode makes the same reads as the matching `profiling.sampling attach` flags on CPython 3.15.3. `attach` cannot combine
+`--async-aware` with `--all-threads`, so the engine adds a `combined` mode that does both reads in each tick.
 
 | Mode | Same reads as | Use it for |
 |---|---|---|
@@ -231,6 +231,7 @@ Each mode makes the same reads as the matching `profiling.sampling attach` flags
 | `async_all` | `--async-aware --async-mode all` | Running and suspended tasks. A waiting task is not evidence of a blocker. |
 | `threads` | `--all-threads --mode wall` | Every thread, including sleeping and waiting ones. |
 | `cpu` | `--all-threads --mode cpu` | CPU hotspots only. |
+| `combined` | `--async-aware` **and** `--all-threads`, same tick | Await chains of running tasks next to every OS thread, from the same moments. Blocker detection works. |
 
 Sampling rate 100 to 5000 Hz (`500hz`, `1khz`, `2k`, or a number). Capture window 1 to 60 s.
 
@@ -261,6 +262,7 @@ Press **Ctrl+K** to jump to any view. Light, dark and system themes are in the t
 | | **Thread Inspector** | `/threads` | Threads as reported by the profiler, with top stacks. |
 | | **Blocker Alerts** | `/alerts` | Filter by confidence and kind. Call path, evidence, limitations. |
 | | **Differential** | `/diff` | Baseline vs current, added and removed paths. |
+| | **Folded Profile** | `/folded` | Static folded-stack profiles drawn with `d3-flame-graph`. Open stored profiles or `.collapsed` files. |
 | History | **Snapshots** | `/snapshots` | Session history and saved profiles. Opening one never interrupts a live session. |
 | | **Hung Snapshots** | `/hung` | Manual dump, health watchdog, stored dumps. |
 | | **Profile reports** | `/reports` | Export HTML or JSON and download earlier exports. |
@@ -325,7 +327,7 @@ Installed as `tachyonpulse` in `.venv-backend`.
 | Command | What it does |
 |---|---|
 | `tachyonpulse processes` | List authorized Python processes with version and compatibility |
-| `tachyonpulse attach PID [--mode async\|async_all\|threads\|cpu] [--rate 1khz] [--duration 10] [--threshold-ms 20] [--out profile.json]` | One capture window. Prints hotspots and potential blockers |
+| `tachyonpulse attach PID [--mode async\|async_all\|threads\|cpu\|combined] [--rate 1khz] [--duration 10] [--threshold-ms 20] [--out profile.json]` | One capture window. Prints hotspots and potential blockers |
 | `tachyonpulse dump PID [--json]` | One-shot raw stack traces: every thread's full Python stack and every asyncio task's await chain |
 | `tachyonpulse compare BASELINE.json CURRENT.json [--top 10]` | Differential of two files written by `attach --out` |
 | `tachyonpulse serve [--host 127.0.0.1] [--port 8000] [--reload]` | Start the API. Warns if you bind beyond loopback |
@@ -395,6 +397,7 @@ Use `"provider": "demo"` with no `pid` for synthetic data. If the target's Pytho
 | POST | `/api/sessions/{id}/load` | Attach request count, duration and p99 from an external load generator |
 | GET | `/api/history` | Sessions joined with their last window and load results |
 | GET | `/api/profiles/{id}`, `/api/profiles/{id}/analysis` | Stored profile, or the full analyzed view |
+| GET | `/api/profiles/{id}/folded` | The profile as Tachyon collapsed text (for `d3-flame-graph` and other tools) |
 | GET, POST | `/api/profiles/saved`, `/api/profiles/{id}/save` | Saved profiles, save a window |
 | DELETE | `/api/profiles/{id}` | Delete one window |
 | POST | `/api/diff` | Compare two profiles (409 if mode or measurement differ) |
@@ -609,8 +612,9 @@ Full results and the real incident exercise: [docs/VERIFICATION.md](docs/VERIFIC
 - [ ] Live MySQL and PostgreSQL adapters, multi-user authorization
 - [ ] Full benchmark matrix with confidence intervals across modes and rates
 
-The flame graph is a custom D3 renderer rather than the `d3-flame-graph` package, to support diff widths, zoom that persists across live
-refreshes, and theming.
+Static folded profiles use the `d3-flame-graph` package (**Folded Profile**). The live, async, thread and differential views use a
+custom D3 renderer, because they need diff colours and widths, zoom that stays on the same frame across live refreshes,
+and the dashboard's light and dark theme tokens.
 
 ---
 

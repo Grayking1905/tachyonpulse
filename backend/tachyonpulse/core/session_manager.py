@@ -135,7 +135,7 @@ class SessionManager:
                     requested_sampling_rate_hz=info.sampling_rate_hz,
                     effective_sampling_rate_hz=result.effective_rate_hz, total_samples=total_samples(result.stacks),
                     captured_at=result.ended_at, runtime=result.runtime, status=result.status,
-                    stacks=result.stacks)
+                    stacks=result.stacks, thread_stacks=result.thread_stacks)
                 snap.metrics = metrics.sample()
                 snap.diagnostics = result.diagnostics
                 now = time.monotonic()

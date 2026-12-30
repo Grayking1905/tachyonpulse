@@ -21,3 +21,13 @@
 .capture .table-wrap {max-height:30vh}
 .tooltip {max-width:min(520px,94vw)}
 
+
+/* d3-flame-graph (static folded profiles). Its stylesheet is not exported by the package, so the rules
+   are copied here and given theme colours. */
+.static-flame {overflow-x:auto}
+.d3-flame-graph rect {stroke:var(--pane);fill-opacity:.85}
+.d3-flame-graph rect:hover {stroke:var(--text);stroke-width:.5;cursor:pointer}
+.d3-flame-graph-label {white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:12px;margin:0 4px;line-height:1.5;padding:0;font-weight:400;color:#1b1b1b;text-align:left}
+.d3-flame-graph .fade {opacity:.5!important}
+.d3-flame-graph .title {display:none}
+.d3-flame-graph-tip {background:var(--text);color:var(--pane);border-radius:3px;padding:5px 10px;min-width:250px;text-align:left;z-index:10;font-size:12px}

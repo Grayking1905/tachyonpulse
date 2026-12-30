@@ -48,9 +48,10 @@ class DetectionResult:
 def detect_blockers(stacks: list[StackRecord], *, mode: str, measurement: str, rate_hz: float,
                     threshold_ms: float, max_alerts: int = 20,
                     rate_basis: str = "requested_rate") -> DetectionResult:
-    if mode != "async" or measurement != "wall":
+    if mode not in ("async", "combined") or measurement != "wall":
         return DetectionResult(False, "Blocker detection needs async running-task wall-clock sampling "
-                                      "(mode 'async'). Other modes cannot attribute samples to the event loop.", [])
+                                      "(mode 'async' or 'combined'). Other modes cannot attribute samples "
+                                      "to the event loop.", [])
     if rate_hz <= 0:
         return DetectionResult(False, "Unknown sampling rate", [])
 

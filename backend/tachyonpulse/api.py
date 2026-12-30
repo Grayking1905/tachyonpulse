@@ -11,7 +11,7 @@ from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, HTMLResponse
+from fastapi.responses import FileResponse, JSONResponse, HTMLResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
 from . import __version__
@@ -22,6 +22,7 @@ from .core.process_manager import _current_user, list_python_processes, resolve_
 from .core.runtime_validator import inspect_sampler, require_sampler
 from .core.session_manager import SessionManager
 from .errors import AppError, Conflict, InvalidRequest, NotFound
+from .analysis.normalizer import to_folded
 from .models.session import SessionCreate, SessionInfo
 from .monitoring.dump_manager import DumpManager
 from .monitoring.health_watchdog import HealthWatchdog, validate_health_url
@@ -323,6 +324,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/profiles/{profile_id}")
     async def get_profile(profile_id: str, state: AppState = Depends(auth)):
         return await _load(state, profile_id)
+
+    @app.get("/api/profiles/{profile_id}/folded", response_class=PlainTextResponse)
+    async def profile_folded(profile_id: str, state: AppState = Depends(auth)):
+        snap = await _load(state, profile_id)
+        return PlainTextResponse(await asyncio.to_thread(to_folded, snap.stacks),
+                                 headers={"Content-Disposition": f'inline; filename="{profile_id}.collapsed"'})
 
     @app.delete("/api/profiles/{profile_id}", status_code=204)
     async def delete_profile(profile_id: str, state: AppState = Depends(auth)):
