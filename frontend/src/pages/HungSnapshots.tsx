@@ -53,7 +53,7 @@ export default function HungSnapshots() {
   const num = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: Number(e.target.value) });
 
   return (
-    <Page title="Hung Snapshots" sub="Diagnostic captures of thread and async stacks. The Python 3.15 alpha has no dump command, so a dump is two short sequential captures (threads, then async tasks). They are separate observations, not one atomic view.">
+    <Page title="Hung Snapshots" sub="One-shot dumps read with Tachyon: the full traceback of every thread, then every asyncio task with its await chain. The two reads happen milliseconds apart; the target is never paused.">
       {err && <div className="banner err" role="alert">{err}</div>}
       <div className="grid cols-2">
         <section className="card">
@@ -65,7 +65,7 @@ export default function HungSnapshots() {
         </section>
         <section className="card">
           <h3>Health watchdog</h3>
-          <p className="muted small">Probes a loopback URL from the control plane (independent of the target's event loop) and requests a dump after consecutive failures, with a cooldown.</p>
+          <p className="muted small">Probes a loopback URL from the control plane (independent of the target's event loop). A check that times out dumps at once; other failures (5xx, refused) dump after the set number in a row. The cooldown keeps one incident to one dump.</p>
           <div className="row">
             <label>URL <input value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} style={{ width: 240 }} /></label>
             <label>Every (s) <input type="number" min={0.5} step={0.5} value={form.interval_seconds} onChange={num("interval_seconds")} style={{ width: 70 }} /></label>

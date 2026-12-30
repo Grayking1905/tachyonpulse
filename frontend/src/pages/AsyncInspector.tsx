@@ -1,10 +1,14 @@
+import { useState } from "react";
 import { Empty, Page, SyntheticBanner } from "../components/common";
 import { FlameGraph } from "../components/FlameGraph";
 import { useProfiling } from "../hooks/useProfiling";
 
 export default function AsyncInspector() {
   const { shown: s } = useProfiling();
+  const [query, setQuery] = useState("");
   const t = s?.tasks;
+  const q = query.trim().toLowerCase();
+  const rows = (t?.tasks ?? []).filter((r) => !q || `${r.name} ${r.top_leaf} ${r.top_leaf_location ?? ""}`.toLowerCase().includes(q));
 
   return (
     <Page title="Async Inspector" sub="Logical call paths below each asyncio task, as reported by the profiler's async-aware mode. Task identity is preserved as given; nothing is inferred.">
@@ -20,12 +24,13 @@ export default function AsyncInspector() {
           <div className="banner">{t.note}</div>
           <div className="grid cols-2">
             <section className="card">
-              <h3>Tasks ({t.task_count})</h3>
+              <div className="row between"><h3>Tasks ({t.task_count})</h3>
+                <input type="search" placeholder="Search tasks or frames" aria-label="Search tasks" value={query} onChange={(e) => setQuery(e.target.value)} /></div>
               <div className="table-wrap">
                 <table className="data">
                   <thead><tr><th>Task</th><th className="num">Samples</th><th className="num">Share</th><th>Top frame</th></tr></thead>
                   <tbody>
-                    {t.tasks.map((r) => (
+                    {rows.map((r) => (
                       <tr key={r.name}>
                         <td className="mono">{r.name}</td>
                         <td className="num">{r.samples.toLocaleString()}</td>
@@ -40,7 +45,7 @@ export default function AsyncInspector() {
             </section>
             <section className="card">
               <h3>Await chain (logical stack)</h3>
-              <FlameGraph root={t.tree} unit="samples, async logical stacks" ariaLabel="Async logical call tree" />
+              <FlameGraph root={t.tree} search={query} unit="samples, async logical stacks" ariaLabel="Async logical call tree" />
             </section>
           </div>
         </>

@@ -35,7 +35,9 @@ _FRAMEWORK_FILES = re.compile(r"^(routing|applications|errors|exceptions|_except
 
 
 # asyncio's own awaitable machinery: never a synchronous blocker.
-_ASYNCIO_FILES = re.compile(r"^(tasks|futures|locks|queues|events|base_events|streams)\.py:")
+# This includes the event loops' own transports: IocpProactor.send / recv are overlapped (non-blocking) calls.
+_ASYNCIO_FILES = re.compile(r"^(tasks|futures|locks|queues|events|base_events|streams|proactor_events|"
+                            r"selector_events|windows_events|windows_utils|unix_events)\.py:")
 
 
 @dataclass

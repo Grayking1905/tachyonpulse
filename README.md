@@ -124,7 +124,7 @@ Open **<http://127.0.0.1:5173>**.
 .\.venv-backend\Scripts\python.exe benchmarks/load_test.py --seconds 60 --paths /block /json /fast
 ```
 
-Profile it in **async** mode and open **Blocker Alerts**. You should see a potential blocker at `block (app.py:148)`, a hidden
+Profile it in **async** mode and open **Event Loop Blockers**. You should see a potential blocker at `block (app.py:148)`, a hidden
 `time.sleep(0.05)` inside an `async def`, and another at `raw_decode` for synchronous JSON parsing. `/fix` and `/threaded`
 are the negative controls and are not flagged.
 
@@ -261,7 +261,7 @@ Press **Ctrl+K** to jump to any view. Light, dark and system themes are in the t
 | | **Live Profiler** | `/live` | Flame graph of the latest window, hotspots, top blocker alerts. |
 | | **Async Inspector** | `/async` | Per-task samples and the logical await-chain tree. |
 | | **Thread Inspector** | `/threads` | Threads as reported by the profiler, with top stacks. |
-| | **Blocker Alerts** | `/alerts` | Filter by confidence and kind. Call path, evidence, limitations. |
+| | **Event Loop Blockers** | `/alerts` | Search, filter by confidence and kind. Call path, evidence, limitations. |
 | | **Differential** | `/diff` | Baseline vs current (for example Commit A vs Commit B): functions that regressed in CPU time, added and removed paths. |
 | | **Folded Profile** | `/folded` | Static folded-stack profiles drawn with `d3-flame-graph`. Open stored profiles or `.collapsed` files; save them for comparison. |
 | History | **Snapshots** | `/snapshots` | Session history and saved profiles. Opening one never interrupts a live session. |
@@ -273,7 +273,7 @@ Press **Ctrl+K** to jump to any view. Light, dark and system themes are in the t
 
 1. **Overview → New session → Python process**, choose the worker, press **Profile PID** (async, 1 kHz, 2 s windows).
 2. **Live Profiler:** search for a suspect function. A wide frame low in the graph with no children is code running without awaiting.
-3. **Blocker Alerts:** read the call path and the cumulative sample evidence, for example "≈ 51 ms cumulative at 1 kHz".
+3. **Event Loop Blockers:** read the call path and the cumulative sample evidence, for example "≈ 51 ms cumulative at 1 kHz".
 4. **Save profile**, ship your fix through your normal release, capture again under comparable traffic, save that too.
 5. **Differential:** compare the two. A shrinking `block` frame is a green fix. A growing sibling may just be the work that now gets a larger share.
 6. **Hung Snapshots:** if the service stops responding, add a watchdog or capture a dump and read the thread and async stacks.

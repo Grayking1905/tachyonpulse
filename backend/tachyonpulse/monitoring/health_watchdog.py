@@ -81,10 +81,13 @@ class HealthWatchdog:
                 # A watchdog must outlive any single bad probe: an escaped exception would end
                 # this task silently and the target would no longer be watched.
                 try:
+                    timed_out = False
                     try:
                         resp = await client.get(cfg["url"])
                         ok = resp.status_code < 500
                         err = None if ok else f"HTTP {resp.status_code}"
+                    except httpx.TimeoutException as exc:
+                        ok, err, timed_out = False, f"timed out after {cfg['timeout_ms']} ms ({type(exc).__name__})", True
                     except Exception as exc:  # any failed probe counts as unhealthy
                         ok, err = False, type(exc).__name__
                     if ok:
@@ -92,8 +95,11 @@ class HealthWatchdog:
                     else:
                         st.update(consecutive_failures=st["consecutive_failures"] + 1, healthy=False,
                                   last_error=err)
-                        if (st["consecutive_failures"] >= cfg["failure_threshold"]
-                                and time.monotonic() >= st["cooldown_until"]):
+                        # A timeout means the service may be hung right now: dump at once, while the
+                        # stacks still show why. Other failures (5xx, refused) need N in a row.
+                        due = (timed_out and cfg.get("dump_on_timeout", True)) or \
+                            st["consecutive_failures"] >= cfg["failure_threshold"]
+                        if due and time.monotonic() >= st["cooldown_until"]:
                             st["cooldown_until"] = time.monotonic() + cfg["cooldown_seconds"]
                             await self._trigger(hid, cfg, err or "unhealthy")
                 except Exception:
