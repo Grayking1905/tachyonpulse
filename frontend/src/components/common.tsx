@@ -64,5 +64,6 @@ export function HotspotTable({ rows }: { rows: Hotspot[] }) {
 
 export const modeLabel: Record<string, string> = {
   async: "Async: running tasks", async_all: "Async: all tasks", threads: "Threads: wall clock", cpu: "Threads: CPU",
+  combined: "Async + threads (same ticks)",
 };
 export const unitText = (mode: string, measurement: string) => `samples, ${measurement === "cpu" ? "CPU" : "wall-clock"} · ${modeLabel[mode] ?? mode}`;

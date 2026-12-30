@@ -3,6 +3,7 @@ import { Layout } from "./components/Layout";
 import Alerts from "./pages/Alerts";
 import AsyncInspector from "./pages/AsyncInspector";
 import Differential from "./pages/Differential";
+import FoldedProfile from "./pages/FoldedProfile";
 import HungSnapshots from "./pages/HungSnapshots";
 import LiveProfiler from "./pages/LiveProfiler";
 import Overview from "./pages/Overview";
@@ -27,6 +28,7 @@ export default function App() {
         <Route path="threads" element={<ThreadInspector />} />
         <Route path="alerts" element={<Alerts />} />
         <Route path="diff" element={<Differential />} />
+        <Route path="folded" element={<FoldedProfile />} />
         <Route path="snapshots" element={<Snapshots />} />
         <Route path="hung" element={<HungSnapshots />} />
         <Route path="reports" element={<Reports />} />

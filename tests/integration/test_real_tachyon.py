@@ -1,6 +1,7 @@
 """Real attach against the demo target running on CPython 3.15 (skipped if unavailable)."""
 import subprocess
 import sys
+import threading
 import time
 
 import httpx
@@ -87,6 +88,25 @@ def test_real_attach_finds_hidden_blocker_and_target_survives(target, tmp_path):
     t.join()
     assert httpx.get(f"{base}/health").json()["pid"] == pid  # target never restarted
 
+
+def test_combined_mode_reads_threads_and_await_chains_in_the_same_window(target, tmp_path):
+    base, pid = target
+    httpx.get(f"{base}/threaded", timeout=5)  # start the default executor's worker thread
+    t = threading.Thread(target=_traffic, args=(base, 9), daemon=True)
+    t.start()
+    with TestClient(create_app(Settings(data_dir=tmp_path / "d", tachyon_python=PY315))) as c:
+        sid = c.post("/api/sessions", json={"pid": pid, "mode": "combined", "duration_seconds": 2,
+                                             "sampling_rate": "1khz"}).json()["id"]
+        with c.websocket_connect(f"/ws/sessions/{sid}", headers={"origin": "http://localhost:5173"}) as ws:
+            while (m := ws.receive_json())["type"] != "snapshot":
+                pass
+        c.post(f"/api/sessions/{sid}/stop")
+    t.join()
+    snap = m["data"]
+    assert snap["mode"] == "combined" and snap["tasks"]["available"]
+    assert snap["thread_flamegraph"]["value"] > 0
+    assert snap["threads"]["thread_count"] >= 2  # event loop plus the to_thread worker, same ticks
+    assert snap["blocker_detection"]["available"]
 
 def test_missing_and_foreign_targets_have_distinct_errors(tmp_path):
     with TestClient(create_app(Settings(data_dir=tmp_path / "d", tachyon_python=PY315))) as c:

@@ -37,6 +37,18 @@ export const api = {
   get: <T>(path: string) => request<T>("GET", path),
   post: <T>(path: string, body?: unknown) => request<T>("POST", path, body ?? {}),
   del: <T = void>(path: string) => request<T>("DELETE", path),
+  /** GET a text body (for example a folded-stack profile). */
+  async text(path: string): Promise<string> {
+    const token = getToken();
+    let res: Response;
+    try {
+      res = await fetch(path, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    } catch {
+      throw new ApiError("BACKEND_UNREACHABLE", "Cannot reach the TachyonPulse backend. Is it running on port 8000?", 0);
+    }
+    if (!res.ok) throw new ApiError("HTTP_" + res.status, res.statusText || "Request failed", res.status);
+    return res.text();
+  },
   /** Download an authenticated file without putting credentials in the URL. */
   async download(path: string, filename: string) {
     const token = getToken();
