@@ -22,8 +22,10 @@ from .core.process_manager import _current_user, list_python_processes, resolve_
 from .core.runtime_validator import inspect_sampler, require_sampler
 from .core.session_manager import SessionManager
 from .errors import AppError, Conflict, InvalidRequest, NotFound
-from .analysis.normalizer import to_folded
+from .analysis.normalizer import ParseError, parse_folded_stacks, to_folded, total_samples
+from .models.profile import CaptureMode, ProfileSnapshot
 from .models.session import SessionCreate, SessionInfo
+from .samplers.base import measurement_for
 from .monitoring.dump_manager import DumpManager
 from .monitoring.health_watchdog import HealthWatchdog, validate_health_url
 from .monitoring.system_metrics import ProcessMetrics
@@ -96,6 +98,15 @@ class PIDProbe(BaseModel):
 class TrafficStart(BaseModel):
     creation_time: float = Field(gt=0, allow_inf_nan=False)
     duration_seconds: int = Field(default=60, ge=10, le=180)
+
+
+class ProfileImport(BaseModel):
+    """A folded-stack profile from elsewhere, for example `attach --collapsed` output for Commit A."""
+    name: str = Field(min_length=1, max_length=80)
+    folded: str = Field(min_length=1)
+    mode: CaptureMode = "cpu"
+    rate_hz: int = Field(default=1000, ge=1, le=20000)
+    duration_seconds: float = Field(default=10, gt=0, le=86400)
 
 
 class SaveProfile(BaseModel):
@@ -330,6 +341,39 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         snap = await _load(state, profile_id)
         return PlainTextResponse(await asyncio.to_thread(to_folded, snap.stacks),
                                  headers={"Content-Disposition": f'inline; filename="{profile_id}.collapsed"'})
+
+    @app.post("/api/profiles/import", status_code=201)
+    async def import_profile(req: ProfileImport, state: AppState = Depends(auth)):
+        if len(req.folded.encode()) > state.settings.max_artifact_bytes:
+            raise InvalidRequest("Profile exceeds the size limit")
+        try:
+            stacks = await asyncio.to_thread(parse_folded_stacks, req.folded)
+        except ParseError as exc:
+            raise InvalidRequest(f"Not a folded-stack profile: {exc}") from None
+        if not stacks:
+            raise InvalidRequest("The profile has no samples")
+        created = now_iso()
+        info = SessionInfo(id=new_id("sess"), provider="import", synthetic=False, pid=None, mode=req.mode,
+                           duration_seconds=max(1, round(req.duration_seconds)), sampling_rate_hz=req.rate_hz,
+                           blocker_threshold_ms=20, max_session_seconds=max(2, round(req.duration_seconds)),
+                           status="completed", created_at=created, started_at=created, ended_at=created,
+                           label=req.name)
+        snap = ProfileSnapshot(profile_id=new_id("prof"), session_id=info.id, sequence=1, provider="import",
+                               mode=req.mode, measurement=measurement_for(req.mode),
+                               duration_seconds=req.duration_seconds, elapsed_seconds=req.duration_seconds,
+                               requested_sampling_rate_hz=req.rate_hz, total_samples=total_samples(stacks),
+                               captured_at=created, runtime=None, stacks=stacks,
+                               diagnostics=[f"Imported profile '{req.name}'."])
+
+        def store():
+            state.repo.create_session(info, None)
+            state.repo.add_profile(snap)
+            state.repo.pin_profile(snap.profile_id, req.name)
+            state.repo.audit("local", "profile_import", snap.profile_id, req.name)
+
+        await asyncio.to_thread(store)
+        return {"profile_id": snap.profile_id, "session_id": info.id, "name": req.name,
+                "total_samples": snap.total_samples}
 
     @app.delete("/api/profiles/{profile_id}", status_code=204)
     async def delete_profile(profile_id: str, state: AppState = Depends(auth)):

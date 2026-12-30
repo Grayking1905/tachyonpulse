@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import { Page, modeLabel } from "../components/common";
 import { FoldedParseError, parseFolded, type FoldedProfile as Parsed } from "../components/folded";
 import { StaticFlameGraph } from "../components/StaticFlameGraph";
 import { useProfiling } from "../hooks/useProfiling";
-import type { ProfileMeta } from "../types/profile";
+import type { CaptureMode, ProfileMeta } from "../types/profile";
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 
@@ -16,6 +17,8 @@ export default function FoldedProfile() {
   const [parsed, setParsed] = useState<Parsed | null>(null);
   const [search, setSearch] = useState("");
   const [err, setErr] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
+  const [form, setForm] = useState({ name: "", mode: "cpu" as CaptureMode, rate_hz: 1000, duration_seconds: 10 });
 
   useEffect(() => {
     (async () => {
@@ -27,7 +30,7 @@ export default function FoldedProfile() {
   }, [session]);
 
   const load = useCallback((body: string, from: string) => {
-    setErr(null);
+    setErr(null); setSaved(null);
     try {
       setParsed(parseFolded(body));
       setText(body);
@@ -47,6 +50,13 @@ export default function FoldedProfile() {
     if (!file) return;
     if (file.size > MAX_FILE_BYTES) { setErr("File is larger than 20 MB."); return; }
     load(await file.text(), file.name);
+    setForm((f) => ({ ...f, name: f.name || file.name.replace(/\.[^.]+$/, "").slice(0, 80) }));
+  };
+  const store = async () => {
+    try {
+      const r = await api.post<{ profile_id: string }>("/api/profiles/import", { ...form, folded: text });
+      setSaved(r.profile_id);
+    } catch (e) { setErr(errorMessage(e)); }
   };
 
   return (
@@ -71,6 +81,21 @@ export default function FoldedProfile() {
       {err && <div className="banner err" role="alert">{err}</div>}
       {parsed && <div className="muted small">{source}: {parsed.total.toLocaleString()} samples in {parsed.stacks.toLocaleString()} stacks</div>}
       <section className="card"><StaticFlameGraph root={parsed?.root ?? null} search={search} ariaLabel="Static flame graph" /></section>
+      {parsed && !source.startsWith("stored") && (
+        <section className="card">
+          <h3>Save for comparison</h3>
+          <p className="muted small">Store this profile (for example as "Commit A") to compare it with another one in Differential.</p>
+          <div className="row">
+            <label>Name <input value={form.name} maxLength={80} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
+            <label>Mode <select value={form.mode} onChange={(e) => setForm({ ...form, mode: e.target.value as CaptureMode })}>
+              {Object.entries(modeLabel).map(([m, l]) => <option key={m} value={m}>{l}</option>)}</select></label>
+            <label>Rate (Hz) <input type="number" min={1} max={20000} value={form.rate_hz} onChange={(e) => setForm({ ...form, rate_hz: Number(e.target.value) })} style={{ width: 90 }} /></label>
+            <label>Duration (s) <input type="number" min={0.1} step={0.1} value={form.duration_seconds} onChange={(e) => setForm({ ...form, duration_seconds: Number(e.target.value) })} style={{ width: 90 }} /></label>
+            <button className="btn primary" disabled={!form.name.trim()} onClick={store}>Save profile</button>
+          </div>
+          {saved && <div className="banner">Saved. <Link to={`/diff?current=${saved}`}>Compare it in Differential</Link></div>}
+        </section>
+      )}
     </Page>
   );
 }

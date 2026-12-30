@@ -3,6 +3,8 @@
 
 // combined = async running tasks and every OS thread, sampled in the same ticks.
 export type CaptureMode = "async" | "async_all" | "threads" | "cpu" | "combined";
+
+export interface StackRecord { frames: string[]; samples: number; thread_id: string | null; task: string | null }
 export type Confidence = "low" | "medium" | "high";
 
 export interface FlameNode {
@@ -99,6 +101,8 @@ export interface SnapshotData {
   flamegraph: FlameNode | null;
   /** combined mode: every OS thread from the same ticks as the async stacks */
   thread_flamegraph?: FlameNode | null;
+  /** live snapshots only: the window's sampled stacks, merged by call path */
+  stacks?: StackRecord[];
   hotspots: Hotspot[];
   threads: ThreadsView;
   tasks: TasksView;
@@ -208,6 +212,13 @@ export interface HealthTarget {
   state?: { consecutive_failures: number; healthy: boolean | null; last_error: string | null; last_dump_id: string | null } | null;
 }
 
+export interface FunctionDelta {
+  label: string; name: string; location: string | null;
+  baseline_pct: number; current_pct: number; delta_pp: number;
+  baseline_samples: number; current_samples: number;
+  baseline_ms_per_s: number; current_ms_per_s: number; delta_ms_per_s: number;
+}
+
 export interface DiffResult {
   baseline_profile_id: string;
   current_profile_id: string;
@@ -215,7 +226,12 @@ export interface DiffResult {
   unit: string;
   baseline_total: number;
   current_total: number;
-  functions: { label: string; name: string; location: string | null; baseline_pct: number; current_pct: number; delta_pp: number }[];
+  functions: FunctionDelta[];
+  /** functions whose observed self time per second grew by at least regression_threshold_ms_per_s */
+  regressions: FunctionDelta[];
+  time_basis: "cpu" | "wall";
+  time_unit: "ms_per_second";
+  regression_threshold_ms_per_s: number;
   paths: { stack: string[]; baseline_samples: number; current_samples: number; baseline_pct: number; current_pct: number; delta_pp: number; status: "added" | "removed" | "changed" }[];
   tree: DiffNode;
 }

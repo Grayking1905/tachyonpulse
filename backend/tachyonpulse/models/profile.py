@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 
 # combined = async running tasks and all OS threads, sampled in the same ticks.
 CaptureMode = Literal["async", "async_all", "threads", "cpu", "combined"]
-Provider = Literal["tachyon", "demo", "pyspy"]
+Provider = Literal["tachyon", "demo", "import"]
 
 
 class StackRecord(BaseModel):

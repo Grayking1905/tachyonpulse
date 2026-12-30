@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import { Empty, Page } from "../components/common";
 import { FlameGraph } from "../components/FlameGraph";
@@ -62,6 +62,8 @@ export default function Differential() {
         {same && <div className="muted small">Pick two different profiles.</div>}
         {!options.length && <div className="muted small" style={{ marginTop: 8 }}>
           No profiles yet. Run a session, use “Save snapshot” on the Live Profiler, then run another (for the demo: baseline scenario, then regressed).</div>}
+        <div className="muted small" style={{ marginTop: 8 }}>
+          Comparing two builds? Save a capture of each (name them, for example, "Commit A" and "Commit B"), or import folded files on <Link to="/folded">Folded Profile</Link>.</div>
       </section>
       {err && <div className="banner err" role="alert">{err}</div>}
 
@@ -80,6 +82,26 @@ export default function Differential() {
               <input type="search" placeholder="Search functions" aria-label="Search differential" value={search} onChange={(e) => setSearch(e.target.value)} />
             </div>
             <FlameGraph root={result.tree} variant="diff" search={search} unit="% of samples" ariaLabel="Differential flame graph" />
+          </section>
+          <section className="card">
+            <h3>Regressed functions ({result.time_basis === "cpu" ? "CPU time" : "observed wall time"})</h3>
+            <p className="muted small">
+              Self time per second of capture: samples × sampling interval ÷ window length, using the sampler's measured rate.
+              Listed when it grew by at least {result.regression_threshold_ms_per_s} ms/s.
+              {result.time_basis !== "cpu" && " Capture both profiles in Threads: CPU mode to compare CPU time."}
+            </p>
+            {!result.regressions.length ? <div className="muted">No function got slower by that much.</div> : (
+              <div className="table-wrap"><table className="data">
+                <thead><tr><th>Function</th><th className="num">Baseline ms/s</th><th className="num">Current ms/s</th><th className="num">Change</th><th className="num">Samples</th></tr></thead>
+                <tbody>{result.regressions.map((f) => (
+                  <tr key={f.label}>
+                    <td>{f.name}<div className="muted small mono">{f.location}</div></td>
+                    <td className="num">{f.baseline_ms_per_s.toFixed(1)}</td><td className="num">{f.current_ms_per_s.toFixed(1)}</td>
+                    <td className="num" style={{ color: "var(--danger)", fontWeight: 600 }}>+{f.delta_ms_per_s.toFixed(1)} ms/s</td>
+                    <td className="num">{f.baseline_samples.toLocaleString()} → {f.current_samples.toLocaleString()}</td>
+                  </tr>))}</tbody>
+              </table></div>
+            )}
           </section>
           <div className="grid cols-2">
             <section className="card">

@@ -215,7 +215,8 @@ flowchart LR
 
 1. **Validate.** You pick an authorized PID. The API checks ownership, creation time and runtime compatibility.
 2. **Capture.** The PID attachment engine (`backend/tachyonpulse/samplers/tachyon_agent.py`) runs on the 3.15 interpreter as a
-   subprocess (no shell). It reads the target with Tachyon's `RemoteUnwinder` and `CollapsedStackCollector`, one bounded window per cycle.
+   subprocess (no shell). It attaches once per session with Tachyon's `RemoteUnwinder` and `CollapsedStackCollector`, and
+   streams one window of collapsed stacks every `duration_seconds` (2 s by default), so the dashboard refreshes every 2 s.
 3. **Normalize.** Output becomes canonical root-to-leaf stacks. A malformed row raises an error; nothing is silently skipped.
 4. **Analyze.** Flame graph, hotspots, task and thread views, blocker alerts.
 5. **Deliver.** The snapshot is stored and broadcast. Stopping cancels and reaps **only the sampler**, never the target.
@@ -230,7 +231,7 @@ Each mode makes the same reads as the matching `profiling.sampling attach` flags
 | `async` | `--async-aware --async-mode running` | Executing coroutine paths. The mode blocker detection needs. |
 | `async_all` | `--async-aware --async-mode all` | Running and suspended tasks. A waiting task is not evidence of a blocker. |
 | `threads` | `--all-threads --mode wall` | Every thread, including sleeping and waiting ones. |
-| `cpu` | `--all-threads --mode cpu` | CPU hotspots only. |
+| `cpu` | `--all-threads --mode cpu` | CPU hotspots only. Use it for CPU-time comparisons in Differential. |
 | `combined` | `--async-aware` **and** `--all-threads`, same tick | Await chains of running tasks next to every OS thread, from the same moments. Blocker detection works. |
 
 Sampling rate 100 to 5000 Hz (`500hz`, `1khz`, `2k`, or a number). Capture window 1 to 60 s.
@@ -261,8 +262,8 @@ Press **Ctrl+K** to jump to any view. Light, dark and system themes are in the t
 | | **Async Inspector** | `/async` | Per-task samples and the logical await-chain tree. |
 | | **Thread Inspector** | `/threads` | Threads as reported by the profiler, with top stacks. |
 | | **Blocker Alerts** | `/alerts` | Filter by confidence and kind. Call path, evidence, limitations. |
-| | **Differential** | `/diff` | Baseline vs current, added and removed paths. |
-| | **Folded Profile** | `/folded` | Static folded-stack profiles drawn with `d3-flame-graph`. Open stored profiles or `.collapsed` files. |
+| | **Differential** | `/diff` | Baseline vs current (for example Commit A vs Commit B): functions that regressed in CPU time, added and removed paths. |
+| | **Folded Profile** | `/folded` | Static folded-stack profiles drawn with `d3-flame-graph`. Open stored profiles or `.collapsed` files; save them for comparison. |
 | History | **Snapshots** | `/snapshots` | Session history and saved profiles. Opening one never interrupts a live session. |
 | | **Hung Snapshots** | `/hung` | Manual dump, health watchdog, stored dumps. |
 | | **Profile reports** | `/reports` | Export HTML or JSON and download earlier exports. |
@@ -398,9 +399,10 @@ Use `"provider": "demo"` with no `pid` for synthetic data. If the target's Pytho
 | GET | `/api/history` | Sessions joined with their last window and load results |
 | GET | `/api/profiles/{id}`, `/api/profiles/{id}/analysis` | Stored profile, or the full analyzed view |
 | GET | `/api/profiles/{id}/folded` | The profile as Tachyon collapsed text (for `d3-flame-graph` and other tools) |
+| POST | `/api/profiles/import` | Store a folded profile `{name, folded, mode, rate_hz, duration_seconds}`, for example Commit A |
 | GET, POST | `/api/profiles/saved`, `/api/profiles/{id}/save` | Saved profiles, save a window |
 | DELETE | `/api/profiles/{id}` | Delete one window |
-| POST | `/api/diff` | Compare two profiles (409 if mode or measurement differ) |
+| POST | `/api/diff` | Compare two profiles: share change, and `regressions` with self time in ms per second (CPU time in `cpu` mode). 409 if mode or measurement differ |
 | POST | `/api/dumps`, `/api/sessions/{id}/dump` | Manual one-shot dump: full thread tracebacks and asyncio await chains |
 | GET | `/api/dumps`, `/api/dumps/{id}` | List and read dumps |
 | DELETE | `/api/dumps/{id}` | Delete one dump |
@@ -423,6 +425,8 @@ Use `"provider": "demo"` with no `pid` for synthetic data. If the target's Pytho
 
 Envelope: `{"v": 1, "type": ..., "session_id": ..., "sequence": n, "ts": ..., "data": ...}`.
 Types: `session_started`, `snapshot`, `alert`, `dump`, `status`, `error`, `heartbeat`, `session_stopped`.
+A `snapshot` arrives every window (2 s by default) and carries the window's sampled stacks (`data.stacks`, merged by call path,
+top 1000) together with the analysis built from them.
 
 Slow clients get their oldest snapshots coalesced and a `dropped_updates` count on the next snapshot. Alerts and status messages are kept.
 Foreign `Origin` headers are rejected. With a token set, send `{"type": "auth", "token": "..."}` within 5 seconds. Tokens are never accepted in URLs.
@@ -613,7 +617,7 @@ Full results and the real incident exercise: [docs/VERIFICATION.md](docs/VERIFIC
 - [ ] Full benchmark matrix with confidence intervals across modes and rates
 
 Static folded profiles use the `d3-flame-graph` package (**Folded Profile**). The live, async, thread and differential views use a
-custom D3 renderer, because they need diff colours and widths, zoom that stays on the same frame across live refreshes,
+custom D3 renderer, because they need diff colours and widths, zoom that stays on the same frame across 2-second live refreshes,
 and the dashboard's light and dark theme tokens.
 
 ---

@@ -245,8 +245,11 @@ export function ProfilingProvider({ children }: { children: ReactNode }) {
   const saveSnapshot = useCallback(async (name?: string) => {
     const target = viewing ?? live;
     if (!target) return;
+    // A name such as "Commit A" makes the profile easy to pick in Differential.
+    const chosen = name ?? window.prompt("Name this profile (for example: Commit A)", `Snapshot #${target.sequence}`);
+    if (chosen === null) return;
     try {
-      await api.post(`/api/profiles/${target.profile_id}/save`, { name: name ?? `Snapshot #${target.sequence}` });
+      await api.post(`/api/profiles/${target.profile_id}/save`, { name: chosen.trim().slice(0, 80) || `Snapshot #${target.sequence}` });
       pushToast("Snapshot saved. Find it under Snapshots.");
     } catch (e) {
       setError(errorMessage(e));
