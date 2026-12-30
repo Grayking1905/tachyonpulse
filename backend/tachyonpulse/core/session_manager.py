@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from contextlib import aclosing
 from typing import Any
 
 from ..analysis.pipeline import analyze
@@ -104,51 +105,28 @@ class SessionManager:
             info = info.model_copy(update={"status": "running", "started_at": started})
             self.hub.publish(sid, "session_started", info.model_dump(), session_id=sid)
             deadline = time.monotonic() + info.max_session_seconds
-            seq = failures = 0
-            last_t: float | None = None
+            failures = 0
+            state = {"seq": 0, "last_t": None}
             while time.monotonic() < deadline:
-                seq += 1
-                config = CaptureConfig(pid=info.pid, mode=info.mode, duration_seconds=info.duration_seconds,
-                                       rate_hz=info.sampling_rate_hz, scenario=info.scenario or "baseline",
-                                       sequence=seq)
                 try:
-                    if info.provider == "demo":
-                        result = await sampler.capture(config)
-                    else:
-                        async with self._sem:
-                            result = await sampler.capture(config)
+                    async with aclosing(self._windows(sampler, info, deadline, state["seq"])) as windows:
+                        async for result in windows:
+                            failures = 0
+                            state["seq"] += 1
+                            await self._publish_window(info, result, state, metrics)
+                    if time.monotonic() >= deadline - 0.5:
+                        break  # the engine stops itself at the deadline
+                    raise CaptureError("CAPTURE_FAILED", "Sampler stopped before the session deadline")
                 except CaptureError as exc:
                     log.warning("capture failed: %s %s", exc.code, exc.detail or exc.message)
                     self.hub.publish(sid, "error", {"code": exc.code, "message": exc.message}, session_id=sid)
                     if exc.code in RETRYABLE and failures < MAX_RETRIES:
                         failures += 1
-                        seq -= 1
                         await asyncio.sleep(2 ** failures)
-                        continue
+                        continue  # re-attach for the time that is left
                     status, code, reason = "failed", exc.code, exc.message
                     break
-                failures = 0
-                snap = ProfileSnapshot(
-                    profile_id=new_id("prof"), session_id=sid, sequence=seq, provider=result.provider,
-                    synthetic=result.synthetic, pid=info.pid, mode=info.mode, measurement=result.measurement,
-                    duration_seconds=info.duration_seconds, elapsed_seconds=result.elapsed_seconds,
-                    requested_sampling_rate_hz=info.sampling_rate_hz,
-                    effective_sampling_rate_hz=result.effective_rate_hz, total_samples=total_samples(result.stacks),
-                    captured_at=result.ended_at, runtime=result.runtime, status=result.status,
-                    stacks=result.stacks, thread_stacks=result.thread_stacks)
-                snap.metrics = metrics.sample()
-                snap.diagnostics = result.diagnostics
-                now = time.monotonic()
-                snap.refresh_gap_seconds = round(now - last_t, 2) if last_t else None
-                last_t = now
-                payload, alerts = await asyncio.to_thread(analyze, snap, info.blocker_threshold_ms)
-                await asyncio.to_thread(self.repo.add_profile, snap)
-                if alerts:
-                    await asyncio.to_thread(self.repo.add_alerts, sid, snap.profile_id, alerts)
-                self.hub.publish(sid, "snapshot", payload, session_id=sid)
-                for alert in alerts:
-                    self.hub.publish(sid, "alert", alert.model_dump(), session_id=sid)
-            else:
+            if status == "completed":
                 reason = "Session deadline reached"
         except asyncio.CancelledError:
             reason = "Stopped by user"
@@ -157,6 +135,52 @@ class SessionManager:
             status, code, reason = "failed", "INTERNAL_ERROR", "Unexpected internal error"
         finally:
             await asyncio.shield(self._finish(sid, status, code, reason))
+
+    async def _windows(self, sampler: Sampler, info: SessionInfo, deadline: float, seq: int):
+        """Yield capture windows until the deadline.
+
+        A real target is attached once and streams a window every `duration_seconds`, so the dashboard
+        refreshes on that cadence. The demo provider has no process and captures window by window.
+        """
+        def config(sequence: int) -> CaptureConfig:
+            return CaptureConfig(pid=info.pid, mode=info.mode, duration_seconds=info.duration_seconds,
+                                 rate_hz=info.sampling_rate_hz, scenario=info.scenario or "baseline",
+                                 sequence=sequence)
+
+        if isinstance(sampler, TachyonSampler):
+            async with self._sem:
+                remaining = max(info.duration_seconds, deadline - time.monotonic())
+                async with aclosing(sampler.stream(config(seq + 1), total_seconds=remaining)) as stream:
+                    async for result in stream:
+                        yield result
+            return
+        while time.monotonic() < deadline:
+            seq += 1
+            yield await sampler.capture(config(seq))
+
+    async def _publish_window(self, info: SessionInfo, result, state: dict, metrics: ProcessMetrics) -> None:
+        sid, seq = info.id, state["seq"]
+        snap = ProfileSnapshot(
+            profile_id=new_id("prof"), session_id=sid, sequence=seq, provider=result.provider,
+            synthetic=result.synthetic, pid=info.pid, mode=info.mode, measurement=result.measurement,
+            duration_seconds=info.duration_seconds, elapsed_seconds=result.elapsed_seconds,
+            requested_sampling_rate_hz=info.sampling_rate_hz, effective_sampling_rate_hz=result.effective_rate_hz,
+            total_samples=total_samples(result.stacks), captured_at=result.ended_at, runtime=result.runtime,
+            status=result.status, stacks=result.stacks, thread_stacks=result.thread_stacks)
+        snap.metrics = metrics.sample()
+        snap.diagnostics = result.diagnostics
+        now = time.monotonic()
+        snap.refresh_gap_seconds = round(now - state["last_t"], 2) if state["last_t"] else None
+        state["last_t"] = now
+        payload, alerts = await asyncio.to_thread(analyze, snap, info.blocker_threshold_ms)
+        await asyncio.to_thread(self.repo.add_profile, snap)
+        if alerts:
+            await asyncio.to_thread(self.repo.add_alerts, sid, snap.profile_id, alerts)
+        # The sampled stacks themselves travel with each window, merged by call path (top 1000).
+        live = payload | {"stacks": [s.model_dump() for s in sorted(snap.stacks, key=lambda s: -s.samples)[:1000]]}
+        self.hub.publish(sid, "snapshot", live, session_id=sid)
+        for alert in alerts:
+            self.hub.publish(sid, "alert", alert.model_dump(), session_id=sid)
 
     async def _finish(self, sid: str, status: str, code: str | None, reason: str | None) -> None:
         try:

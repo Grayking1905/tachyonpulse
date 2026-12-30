@@ -71,6 +71,18 @@ describe("<FoldedProfile>", () => {
     await waitFor(() => expect(calls.search).toContain("work"));
   });
 
+  it("saves pasted text for comparison", async () => {
+    const post = vi.spyOn(api, "post").mockResolvedValue({ profile_id: "prof_2" });
+    render(<MemoryRouter><FoldedProfile /></MemoryRouter>);
+    fireEvent.change(screen.getByRole("textbox", { name: "Folded text" }), { target: { value: "main;slow 9\n" } });
+    fireEvent.click(screen.getByRole("button", { name: "Draw" }));
+    fireEvent.change(await screen.findByRole("textbox", { name: "Name" }), { target: { value: "Commit B" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/profiles/import",
+      { name: "Commit B", mode: "cpu", rate_hz: 1000, duration_seconds: 10, folded: "main;slow 9\n" }));
+    expect((await screen.findByRole("link", { name: /Compare it/ })).getAttribute("href")).toBe("/diff?current=prof_2");
+  });
+
   it("shows a parse error", async () => {
     render(<MemoryRouter><FoldedProfile /></MemoryRouter>);
     fireEvent.change(screen.getByRole("textbox", { name: "Folded text" }), { target: { value: "garbage" } });
