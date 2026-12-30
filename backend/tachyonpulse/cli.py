@@ -15,7 +15,7 @@ from .core.runtime_validator import require_sampler
 from .errors import AppError
 from .models.profile import ProfileSnapshot
 from .models.session import parse_rate
-from .monitoring.dump_manager import render_section
+from .monitoring.dump_manager import read_dump, render_dump
 from .samplers.base import CaptureConfig
 from .samplers.tachyon import TachyonSampler
 from .analysis.normalizer import total_samples
@@ -87,24 +87,20 @@ def attach(pid: int, mode: str = "async", rate: str = "1khz", duration: int = ty
 
 
 @app.command()
-def dump(pid: int) -> None:
-    """Short thread + async capture (profiling.sampling has no `dump` in this build)."""
+def dump(pid: int, as_json: bool = typer.Option(False, "--json", help="Print the raw stack traces as JSON")) -> None:
+    """One-shot raw stack traces: every thread's full stack and every asyncio task's await chain."""
     settings = Settings.from_env()
 
     async def go():
         rt = await require_sampler(settings.tachyon_python)
-        target = await resolve_target(pid, None, settings, rt.version)
-        sampler = TachyonSampler(settings, target, rt.version)
-        out = []
-        for mode, title in (("threads", "Python threads"), ("async_all", "Async tasks")):
-            res = await sampler.capture(CaptureConfig(pid=pid, mode=mode, duration_seconds=1, rate_hz=500))  # type: ignore[arg-type]
-            out.append(render_section(title, res.stacks))
-        return out
+        await resolve_target(pid, None, settings, rt.version)
+        return await read_dump(settings.tachyon_python, pid)
 
     try:
-        typer.echo("\n\n".join(asyncio.run(go())))
+        data = asyncio.run(go())
     except AppError as exc:
         _fail(exc)
+    typer.echo(json.dumps(data, indent=2) if as_json else render_dump(data))
 
 
 @app.command()

@@ -14,7 +14,7 @@ import httpx
 import psutil
 
 from load_test import run
-from tachyonpulse.config import REPO_ROOT, Settings
+from tachyonpulse.config import REPO_ROOT, Settings, interpreter_env
 
 PORT = 8768
 ROUTES = ["/fast", "/fix", "/threaded", "/block", "/json", "/cpu", "/leak"]
@@ -29,7 +29,7 @@ def main():
     base = f"http://127.0.0.1:{PORT}"
     target = psutil.Popen([Settings.from_env().tachyon_python, "-m", "uvicorn", "demo_target.app:app", "--host",
                            "127.0.0.1", "--port", str(PORT), "--loop", "asyncio", "--log-level", "warning"],
-                          cwd=REPO_ROOT, stdout=subprocess.DEVNULL)
+                          cwd=REPO_ROOT, env=interpreter_env(), stdout=subprocess.DEVNULL)
     try:
         for _ in range(100):
             try:

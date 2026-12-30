@@ -1,88 +1,88 @@
-"""Tachyon (`python -m profiling.sampling attach`) adapter.
+"""Tachyon adapter: runs the PID attachment engine (`tachyon_agent.py`) on the sampler interpreter.
 
-Runs the sampler as a subprocess, without a shell, writing collapsed stacks to
-a private temp file. Stopping/cancelling only ever kills the sampler process,
-never the target.
+The engine attaches once and streams one window of collapsed stacks per `duration_seconds`, so a session
+gets a fresh window every 2 s by default instead of paying for a new attach each time. It runs as a
+subprocess, without a shell. Stopping or cancelling only ever kills the engine, never the target.
 
-Mode -> flags (verified against `attach --help` on CPython 3.15.0a6):
-  async      --async-aware --async-mode running   (wall clock)
-  async_all  --async-aware --async-mode all       (wall clock)
-  threads    --all-threads --mode wall
-  cpu        --all-threads --mode cpu
-`--async-aware` is incompatible with `--mode` and `--all-threads`.
+Modes (see tachyon_agent.py): async, async_all, threads, cpu, and combined (async running tasks and all
+thread stacks read in the same tick).
 """
 from __future__ import annotations
 
 import asyncio
-import re
-import tempfile
+import json
 import time
-from datetime import datetime, timezone
+from collections.abc import AsyncIterator
 from pathlib import Path
 
-from ..config import Settings
-from ..errors import CaptureError
 from ..analysis.normalizer import ParseError, parse_folded_stacks
-from ..core.process_manager import still_same_process, TargetInfo
+from ..config import Settings, interpreter_env
+from ..core.process_manager import TargetInfo, still_same_process
+from ..errors import CaptureError
 from .base import CaptureConfig, CaptureResult, measurement_for
 
+AGENT = Path(__file__).with_name("tachyon_agent.py")
+MODES = ("async", "async_all", "threads", "cpu", "combined")
 _STDERR_LIMIT = 8192
-_STDOUT_LIMIT = 8192
-# Summary lines printed by `attach` on CPython 3.15.0a6, e.g.
-#   Sample rate: 966.48 samples/sec
-#   Warning: missed 33 samples from the expected total of 1012 (3.26%)
-_RATE_RE = re.compile(r"Sample rate:\s*([\d,]+(?:\.\d+)?)\s*samples/sec", re.IGNORECASE)
-_MISSED_RE = re.compile(r"missed\s+([\d,]+)\s+samples from the expected total of\s+([\d,]+)", re.IGNORECASE)
+_START_GRACE_SECONDS = 20  # interpreter start plus attach
+MISSED_NOTE_PCT = 1.0
 
 
-def parse_summary(stdout: str) -> tuple[float | None, list[str]]:
-    """Return the sampler's measured rate (Hz) and notes about missed samples.
-
-    The measured rate counts sampling ticks, so it is the right basis for count -> time
-    estimates even when some ticks found no running task. None when the line is absent.
-    """
-    rate = None
-    if match := _RATE_RE.search(stdout):
-        value = float(match.group(1).replace(",", ""))
-        rate = value if value > 0 else None
-    notes = []
-    if match := _MISSED_RE.search(stdout):
-        missed, expected = (int(g.replace(",", "")) for g in match.groups())
-        if expected > 0:
-            notes.append(f"Sampler missed {missed:,} of {expected:,} expected samples "
-                         f"({100 * missed / expected:.1f}%). Time estimates use the measured rate.")
-    return rate, notes
+def agent_command(python: str, *args: str) -> list[str]:
+    return [python, str(AGENT), *args]
 
 
-def build_command(python: str, config: CaptureConfig, output: Path) -> list[str]:
+def stream_command(python: str, config: CaptureConfig, total_seconds: float | None, max_bytes: int) -> list[str]:
     if config.pid is None or config.pid <= 0:
         raise CaptureError("INVALID_REQUEST", "A real PID is required")
-    cmd = [python, "-m", "profiling.sampling", "attach", "-d", str(config.duration_seconds),
-           "-r", str(config.rate_hz), "--collapsed", "-o", str(output)]
-    if config.mode == "async":
-        cmd += ["--async-aware", "--async-mode", "running"]
-    elif config.mode == "async_all":
-        cmd += ["--async-aware", "--async-mode", "all"]
-    elif config.mode == "threads":
-        cmd += ["--all-threads", "--mode", "wall"]
-    elif config.mode == "cpu":
-        cmd += ["--all-threads", "--mode", "cpu"]
-    else:
+    if config.mode not in MODES:
         raise CaptureError("INVALID_REQUEST", f"Unsupported mode {config.mode}")
-    cmd.append(str(config.pid))
-    return cmd
+    args = ["stream", str(config.pid), "--mode", config.mode, "--rate", str(config.rate_hz),
+            "--window", str(config.duration_seconds), "--max-bytes", str(max_bytes)]
+    if total_seconds is not None:
+        args += ["--duration", f"{total_seconds:.3f}"]
+    return agent_command(python, *args)
 
 
 def classify_failure(returncode: int, stderr: str, target_alive: bool) -> CaptureError:
     low = stderr.lower()
     if any(s in low for s in ("permission", "access is denied", "operation not permitted", "ptrace")):
         return CaptureError("ATTACH_DENIED", "Target inspection permission denied", detail=stderr)
-    if not target_alive or any(s in low for s in ("no such process", "process exited", "not found")):
+    if returncode == 3 or not target_alive or any(s in low for s in ("no such process", "process exited",
+                                                                     "not found")):
         return CaptureError("TARGET_EXITED", "Target process exited during capture", detail=stderr)
-    if any(s in low for s in ("version", "incompatible", "unsupported")):
+    if any(s in low for s in ("version", "incompatible", "unsupported", "profiling.sampling is unavailable")):
         return CaptureError("INCOMPATIBLE_RUNTIME", "Target runtime is incompatible with the sampler",
                             detail=stderr)
     return CaptureError("CAPTURE_FAILED", f"Sampler exited with code {returncode}", detail=stderr)
+
+
+def window_result(msg: dict, config: CaptureConfig, runtime: str | None) -> CaptureResult:
+    """Turn one `window` line from the engine into a CaptureResult."""
+    if msg.get("oversized"):
+        raise CaptureError("CAPTURE_FAILED", "Profile output exceeds the size limit")
+    try:
+        stacks = parse_folded_stacks(msg.get("stacks") or "")
+        thread_text = msg.get("thread_stacks")
+        thread_stacks = parse_folded_stacks(thread_text) if thread_text is not None else None
+    except ParseError as exc:
+        raise CaptureError("PARSE_ERROR", "Sampler output could not be parsed", detail=str(exc)) from exc
+    elapsed = float(msg.get("elapsed") or 0)
+    ticks, expected = int(msg.get("ticks") or 0), int(msg.get("expected") or 0)
+    rate = ticks / elapsed if elapsed > 0 and ticks > 0 else None
+    diagnostics = []
+    if expected > 0:
+        missed = max(0, expected - ticks)
+        if 100 * missed / expected >= MISSED_NOTE_PCT:
+            diagnostics.append(f"Sampler missed {missed:,} of {expected:,} expected samples "
+                               f"({100 * missed / expected:.1f}%). Time estimates use the measured rate.")
+    if not stacks and not thread_stacks:
+        diagnostics.append("Sampler produced no samples (target may have been idle).")
+    return CaptureResult(
+        provider="tachyon", stacks=stacks, thread_stacks=thread_stacks, started_at=msg["started_at"],
+        ended_at=msg["ended_at"], elapsed_seconds=round(elapsed, 3), measurement=measurement_for(config.mode),
+        runtime=runtime, status="complete" if stacks or thread_stacks else "empty", diagnostics=diagnostics,
+        effective_rate_hz=round(rate, 2) if rate else None)
 
 
 class TachyonSampler:
@@ -93,61 +93,83 @@ class TachyonSampler:
         self.target = target
         self.runtime_version = runtime_version
 
-    async def capture(self, config: CaptureConfig) -> CaptureResult:
+    async def stream(self, config: CaptureConfig, total_seconds: float | None = None) -> AsyncIterator[CaptureResult]:
+        """Attach once and yield one CaptureResult per window until `total_seconds` or cancellation."""
         if not still_same_process(self.target):
             raise CaptureError("TARGET_EXITED", "Target process exited or PID was reused")
-        started = datetime.now(timezone.utc)
-        t0 = time.monotonic()
-        with tempfile.TemporaryDirectory(prefix="tachyonpulse-") as directory:
-            output = Path(directory) / "profile.collapsed"
-            cmd = build_command(self.settings.tachyon_python, config, output)
-            try:
-                proc = await asyncio.create_subprocess_exec(
-                    *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
-            except OSError as exc:
-                raise CaptureError("SAMPLER_UNAVAILABLE", "Could not start the sampler interpreter",
-                                   detail=str(exc)) from exc
-            try:
-                stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=config.duration_seconds + 20)
-            except asyncio.TimeoutError:
-                await self._reap(proc)
-                raise CaptureError("CAPTURE_TIMEOUT", "Sampler did not finish in time") from None
-            except asyncio.CancelledError:
-                await self._reap(proc)
-                raise
-            err_text = (stderr or b"")[:_STDERR_LIMIT].decode(errors="replace")
-            if proc.returncode != 0:
-                raise classify_failure(proc.returncode or 1, err_text, still_same_process(self.target))
-
-            effective_rate, diagnostics = parse_summary(
-                (stdout or b"")[:_STDOUT_LIMIT].decode(errors="replace"))
-            if not output.exists() or output.stat().st_size == 0:
-                stacks, status = [], "empty"
-                diagnostics.append("Sampler produced no samples (target may have been idle).")
-            else:
-                if output.stat().st_size > self.settings.max_artifact_bytes:
-                    raise CaptureError("CAPTURE_FAILED", "Profile output exceeds the size limit")
-                text = await asyncio.to_thread(output.read_text, "utf-8", "replace")
+        cmd = stream_command(self.settings.tachyon_python, config, total_seconds, self.settings.max_artifact_bytes)
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, env=interpreter_env(),
+                limit=self.settings.max_artifact_bytes + 1024 * 1024)
+        except OSError as exc:
+            raise CaptureError("SAMPLER_UNAVAILABLE", "Could not start the sampler interpreter",
+                               detail=str(exc)) from exc
+        stderr_task = asyncio.create_task(proc.stderr.read(_STDERR_LIMIT))
+        exited = False
+        try:
+            timeout = config.duration_seconds + _START_GRACE_SECONDS
+            while True:
                 try:
-                    stacks = await asyncio.to_thread(parse_folded_stacks, text)
-                except ParseError as exc:
-                    raise CaptureError("PARSE_ERROR", "Sampler output could not be parsed",
+                    line = await asyncio.wait_for(proc.stdout.readline(), timeout=timeout)
+                except asyncio.TimeoutError:
+                    raise CaptureError("CAPTURE_TIMEOUT", "Sampler did not deliver a window in time") from None
+                except ValueError as exc:  # a line longer than the stream limit
+                    raise CaptureError("CAPTURE_FAILED", "Profile output exceeds the size limit",
                                        detail=str(exc)) from exc
-                status = "complete" if stacks else "empty"
-        return CaptureResult(
-            provider=self.name, stacks=stacks, started_at=started.isoformat(),
-            ended_at=datetime.now(timezone.utc).isoformat(), elapsed_seconds=round(time.monotonic() - t0, 3),
-            measurement=measurement_for(config.mode), runtime=self.runtime_version, status=status,
-            diagnostics=diagnostics, effective_rate_hz=effective_rate)
+                if not line:
+                    break
+                if len(line) > self.settings.max_artifact_bytes:
+                    raise CaptureError("CAPTURE_FAILED", "Profile output exceeds the size limit")
+                timeout = config.duration_seconds + 10  # after the first window, no startup cost
+                try:
+                    msg = json.loads(line)
+                except ValueError as exc:
+                    raise CaptureError("PARSE_ERROR", "Sampler output could not be parsed",
+                                       detail=line[:200].decode(errors="replace")) from exc
+                if msg.get("type") == "window":
+                    yield await asyncio.to_thread(window_result, msg, config, self.runtime_version)
+                elif msg.get("type") == "end" and msg.get("reason") == "exited":
+                    exited = True
+            rc = await asyncio.wait_for(proc.wait(), timeout=10)
+            err = (await stderr_task).decode(errors="replace")
+            if exited or rc != 0:
+                raise classify_failure(rc or 1, err, not exited and still_same_process(self.target))
+        finally:
+            if proc.returncode is None:
+                await self._reap(proc)
+            stderr_task.cancel()
+
+    async def capture(self, config: CaptureConfig) -> CaptureResult:
+        """One window of `config.duration_seconds` (used by the CLI and the benchmarks)."""
+        t0 = time.monotonic()
+        result = None
+        async for window in self.stream(config, total_seconds=config.duration_seconds):
+            result = window if result is None else _merge(result, window)
+        if result is None:
+            raise CaptureError("CAPTURE_FAILED", "Sampler delivered no window")
+        # elapsed_seconds stays the sampled time (used to turn samples into time); startup is not included.
+        result.diagnostics.append(f"Attach and capture took {time.monotonic() - t0:.2f} s in total.")
+        return result
 
     @staticmethod
     async def _reap(proc: asyncio.subprocess.Process) -> None:
-        if proc.returncode is None:
-            try:
-                proc.kill()  # sampler only; the target is never touched
-            except ProcessLookupError:
-                pass
         try:
-            await asyncio.wait_for(proc.communicate(), timeout=5)
+            proc.kill()  # the engine only; the target is never touched
+        except ProcessLookupError:
+            pass
+        try:
+            await asyncio.wait_for(proc.wait(), timeout=5)
         except (asyncio.TimeoutError, Exception):
             pass
+
+
+def _merge(a: CaptureResult, b: CaptureResult) -> CaptureResult:
+    """Join a short trailing window into the previous one (only `capture` can produce two)."""
+    a.stacks = a.stacks + b.stacks
+    if a.thread_stacks is not None or b.thread_stacks is not None:
+        a.thread_stacks = (a.thread_stacks or []) + (b.thread_stacks or [])
+    a.ended_at = b.ended_at
+    a.diagnostics = a.diagnostics + [d for d in b.diagnostics if d not in a.diagnostics]
+    a.status = "complete" if a.stacks or a.thread_stacks else "empty"
+    return a

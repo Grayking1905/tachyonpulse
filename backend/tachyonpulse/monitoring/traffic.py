@@ -10,7 +10,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ..config import Settings
+from ..config import Settings, interpreter_env
 from ..core.process_manager import TargetInfo, still_same_process
 from ..errors import Conflict, InvalidRequest, NotFound
 from ..reports.application import Recording, save_recording
@@ -113,7 +113,7 @@ class TrafficMonitor:
         child = await asyncio.create_subprocess_exec(
             python, "-I", "-c", "import sys; sys.remote_exec(int(sys.argv[1]), sys.argv[2])",
             str(session.target.pid), str(script), stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE, env=interpreter_env(),
         )
         try:
             _, stderr = await asyncio.wait_for(child.communicate(), timeout=6)

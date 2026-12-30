@@ -13,7 +13,7 @@ import httpx
 import psutil
 from fastapi.testclient import TestClient
 from tachyonpulse.api import create_app
-from tachyonpulse.config import Settings, REPO_ROOT
+from tachyonpulse.config import Settings, REPO_ROOT, interpreter_env
 from load_test import run
 import asyncio
 
@@ -71,7 +71,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     work = psutil.Popen([Settings.from_env().tachyon_python, "-m", "uvicorn", "demo_target.app:app",
                          "--host", "127.0.0.1", "--port", "8767", "--loop", "asyncio",
-                         "--log-level", "warning"], cwd=REPO_ROOT)
+                         "--log-level", "warning"], cwd=REPO_ROOT, env=interpreter_env())
     try:
         result = audit(args.pairs, args.seconds, args.rate, args.mode, work, args.paths)
         path = args.out or REPO_ROOT / "benchmarks" / "results" / f"{args.mode}-{args.rate}.json"

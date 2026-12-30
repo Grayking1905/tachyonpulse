@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tachyonpulse.api import create_app
-from tachyonpulse.config import REPO_ROOT, Settings
+from tachyonpulse.config import REPO_ROOT, Settings, interpreter_env
 
 from ..conftest import tachyon_python  # noqa: E402
 
@@ -21,7 +21,7 @@ PORT = 8765
 def target():
     proc = subprocess.Popen([PY315, "-m", "uvicorn", "demo_target.app:app", "--host", "127.0.0.1",
                              "--port", str(PORT), "--loop", "asyncio", "--log-level", "warning"],
-                            cwd=REPO_ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                            cwd=REPO_ROOT, env=interpreter_env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     base = f"http://127.0.0.1:{PORT}"
     for _ in range(50):
         try:
@@ -81,7 +81,9 @@ def test_real_attach_finds_hidden_blocker_and_target_survives(target, tmp_path):
         row = c.get("/api/history").json()["sessions"][0]
         assert row["latency_p99_ms"] == 90.1 and row["throughput_rps"] == 16
         dump = c.post("/api/dumps", json={"pid": pid, "reason": "test"}).json()
-        assert dump["status"] in ("complete", "partial") and "thread" in c.get(f"/api/dumps/{dump['id']}").json()["text"]
+        assert dump["status"] == "complete" and dump["method"] == "tachyon_dump"
+        text = c.get(f"/api/dumps/{dump['id']}").json()["text"]
+        assert "== Threads" in text and "== Asyncio tasks" in text and "most recent call last" in text
     t.join()
     assert httpx.get(f"{base}/health").json()["pid"] == pid  # target never restarted
 

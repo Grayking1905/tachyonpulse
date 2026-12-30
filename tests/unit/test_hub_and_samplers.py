@@ -7,7 +7,7 @@ from tachyonpulse.errors import CaptureError
 from tachyonpulse.models.session import parse_rate
 from tachyonpulse.samplers.base import CaptureConfig
 from tachyonpulse.samplers.demo import DemoSampler
-from tachyonpulse.samplers.tachyon import build_command, classify_failure
+from tachyonpulse.samplers.tachyon import AGENT, classify_failure, stream_command
 from tachyonpulse.streaming.websocket_manager import Hub
 from tachyonpulse.monitoring.health_watchdog import validate_health_url
 from tachyonpulse.errors import InvalidRequest
@@ -21,18 +21,20 @@ def test_rate_parsing():
             parse_rate(bad)
 
 
-def test_command_flags_per_mode():
-    out = Path("o.txt")
-    cfg = lambda m: CaptureConfig(pid=42, mode=m, duration_seconds=2, rate_hz=1000)  # noqa: E731
-    a = build_command("py", cfg("async"), out)
-    assert "--async-aware" in a and "running" in a and "--all-threads" not in a and "--mode" not in a
-    assert a[-1] == "42" and "--collapsed" in a
-    assert "all" in build_command("py", cfg("async_all"), out)
-    t = build_command("py", cfg("threads"), out)
-    assert "--all-threads" in t and "--async-aware" not in t
-    assert build_command("py", cfg("cpu"), out)[-3:-1] == ["--mode", "cpu"]
+@pytest.mark.parametrize("mode", ["async", "async_all", "threads", "cpu", "combined"])
+def test_stream_command_per_mode(mode):
+    cfg = CaptureConfig(pid=42, mode=mode, duration_seconds=2, rate_hz=1000)
+    cmd = stream_command("py", cfg, 30, 1000)
+    assert cmd[:4] == ["py", str(AGENT), "stream", "42"]
+    assert cmd[cmd.index("--mode") + 1] == mode and cmd[cmd.index("--window") + 1] == "2"
+    assert cmd[cmd.index("--duration") + 1] == "30.000" and "--duration" not in stream_command("py", cfg, None, 1)
+
+
+def test_stream_command_rejects_bad_input():
     with pytest.raises(CaptureError):
-        build_command("py", CaptureConfig(pid=None, mode="async", duration_seconds=1, rate_hz=1000), out)
+        stream_command("py", CaptureConfig(pid=None, mode="async", duration_seconds=1, rate_hz=1000), None, 1)
+    with pytest.raises(CaptureError):
+        stream_command("py", CaptureConfig(pid=1, mode="gil", duration_seconds=1, rate_hz=1000), None, 1)
 
 
 def test_failure_classification_has_distinct_codes():
@@ -40,6 +42,7 @@ def test_failure_classification_has_distinct_codes():
     assert classify_failure(1, "boom", False).code == "TARGET_EXITED"
     assert classify_failure(1, "unsupported version", True).code == "INCOMPATIBLE_RUNTIME"
     assert classify_failure(1, "weird", True).code == "CAPTURE_FAILED"
+    assert classify_failure(3, "", True).code == "TARGET_EXITED"  # engine exit code for a vanished target
 
 
 async def test_demo_sampler_is_marked_synthetic_and_deterministic():

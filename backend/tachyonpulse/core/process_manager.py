@@ -9,7 +9,7 @@ from dataclasses import asdict, dataclass
 
 import psutil
 
-from ..config import Settings
+from ..config import Settings, interpreter_env
 from ..errors import AppError
 
 _PY_NAME = re.compile(r"^(python|pypy)[\d.]*(w)?(\.exe)?$", re.IGNORECASE)
@@ -86,7 +86,8 @@ def python_version_of(exe: str | None) -> str | None:
         return _version_cache[exe]
     version = None
     try:
-        out = subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=5)
+        out = subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=5,
+                             env=interpreter_env())
         m = _VERSION.search(out.stdout + out.stderr)
         version = ".".join(m.groups()) if m else None
     except (OSError, subprocess.TimeoutExpired):

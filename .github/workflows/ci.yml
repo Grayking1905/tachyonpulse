@@ -45,6 +45,17 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      # CPython 3.15 in `.venv`: the sampler engine and the demo target, so real-attach tests run too.
+      - uses: actions/setup-python@v5
+        id: py315
+        with:
+          python-version: "3.15"
+      - name: Create the 3.15 sampler environment
+        run: |
+          & "${{ steps.py315.outputs.python-path }}" -m venv .venv
+          .venv\Scripts\python.exe -m pip install -e "./backend[dev]"
+          .venv\Scripts\python.exe backend\tachyonpulse\samplers\tachyon_agent.py check
+      # The control plane and tests run on 3.14, like `.venv-backend` locally.
       - uses: actions/setup-python@v5
         with:
           python-version: "3.14"
@@ -52,5 +63,4 @@ jobs:
           cache-dependency-path: backend/pyproject.toml
       - run: python -m pip install -e "./backend[dev]"
       - name: Tests
-        # Real Tachyon attach tests skip themselves: there is no CPython 3.15 `.venv` here.
         run: python -m pytest tests -c backend/pyproject.toml --rootdir . -rsx

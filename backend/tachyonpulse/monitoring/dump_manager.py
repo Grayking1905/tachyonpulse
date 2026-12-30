@@ -1,45 +1,75 @@
-"""Manual and watchdog-triggered diagnostic snapshots.
+"""Manual and watchdog-triggered one-shot dumps: full tracebacks of every thread and asyncio task.
 
-CPython 3.15.0a6's `profiling.sampling` has no `dump` subcommand, so a dump is
-a short external capture: one all-threads window and one async-all window,
-taken sequentially (two observations, not an atomic view). Never pauses the
-target (no --blocking).
+The PID attachment engine (`samplers/tachyon_agent.py dump`) reads the target once from outside with
+Tachyon's RemoteUnwinder: every OS thread's complete Python stack, then every asyncio task with its
+coroutine stack and the tasks waiting on it. The two reads happen back to back in one process, a few
+milliseconds apart. The target is never paused (no `--blocking`).
 """
 from __future__ import annotations
 
 import asyncio
-import time
+import json
 
-from ..analysis.normalizer import aggregate_by_frames, split_label
-from ..config import Settings
-from ..errors import AppError, CaptureError
-from ..models.profile import StackRecord
-from ..samplers.base import CaptureConfig
-from ..samplers.tachyon import TachyonSampler
-from ..storage.repositories import Repository
+from ..config import Settings, interpreter_env
 from ..core.process_manager import TargetInfo
+from ..errors import AppError, CaptureError
+from ..samplers.tachyon import agent_command, classify_failure
+from ..storage.repositories import Repository
 
-DUMP_WINDOW_SECONDS = 1
-DUMP_RATE_HZ = 500
-TOP_STACKS = 12
+DUMP_TIMEOUT_SECONDS = 20
+_LIMIT = 20 * 1024 * 1024
 
 
-def render_section(title: str, stacks: list[StackRecord]) -> str:
-    lines = [f"== {title} =="]
-    if not stacks:
-        return "\n".join(lines + ["(no samples observed)"])
-    by_thread: dict[str, list[StackRecord]] = {}
-    for s in stacks:
-        by_thread.setdefault(s.thread_id or "n/a", []).append(s)
-    for tid, recs in sorted(by_thread.items(), key=lambda kv: -sum(r.samples for r in kv[1])):
-        lines.append(f"\n-- thread {tid} ({sum(r.samples for r in recs)} samples)")
-        merged = aggregate_by_frames(recs)
-        for frames, n in sorted(merged.items(), key=lambda kv: -kv[1])[:TOP_STACKS]:
-            lines.append(f"  [{n} samples]")
-            for depth, label in enumerate(frames):
-                name, loc = split_label(label)
-                lines.append(f"  {'  ' * min(depth, 40)}{name}" + (f"  ({loc})" if loc else ""))
-    return "\n".join(lines)
+def _frame_line(f: dict) -> str:
+    return f'  File "{f["file"]}", line {f["line"]}, in {f["func"]}'
+
+
+def render_dump(data: dict, *, reason: str | None = None) -> str:
+    """Python-traceback-style text: oldest call first, most recent call last."""
+    lines = [f"# TachyonPulse dump  pid={data['pid']}  captured_at={data['captured_at']}"
+             + (f"  reason={reason}" if reason else ""),
+             f"# engine: Tachyon RemoteUnwinder on Python {data.get('python')}; one read per section, target not paused",
+             "", f"== Threads ({len(data['threads'])}) =="]
+    for t in data["threads"]:
+        status = ", ".join(t.get("status") or []) or "no status flags"
+        lines += ["", f"Thread {t['thread_id']} ({status}) - most recent call last:"]
+        lines += [_frame_line(f) for f in reversed(t["frames"])] or ["  (no Python frames)"]
+    lines += ["", f"== Asyncio tasks ({len(data['tasks'])}) =="]
+    if not data["tasks"]:
+        lines.append("(no asyncio tasks found)")
+    for task in data["tasks"]:
+        lines += ["", f"Task {task['name']!r} (id {task['task_id']}, thread {task['thread_id']}) - await chain, "
+                      "most recent call last:"]
+        for coro in task["coroutine_stack"]:
+            lines += [_frame_line(f) for f in reversed(coro)]
+        for waiter in task["awaited_by"]:
+            lines.append(f"  awaited by task id {waiter['task_id']} at:")
+            lines += ["  " + _frame_line(f) for f in reversed(waiter["frames"])]
+    if data.get("errors"):
+        lines += ["", "== Partial capture ==", *data["errors"]]
+    return "\n".join(lines) + "\n"
+
+
+async def read_dump(python: str, pid: int) -> dict:
+    """Run the engine's one-shot dump and return its JSON. Raises CaptureError."""
+    try:
+        proc = await asyncio.create_subprocess_exec(*agent_command(python, "dump", str(pid)),
+                                                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+                                                    limit=_LIMIT, env=interpreter_env())
+    except OSError as exc:
+        raise CaptureError("SAMPLER_UNAVAILABLE", "Could not start the sampler interpreter", detail=str(exc)) from exc
+    try:
+        out, err = await asyncio.wait_for(proc.communicate(), DUMP_TIMEOUT_SECONDS)
+    except (asyncio.TimeoutError, asyncio.CancelledError):
+        proc.kill()  # the engine only
+        await proc.wait()
+        raise CaptureError("CAPTURE_TIMEOUT", "Dump did not finish in time") from None
+    if proc.returncode != 0:
+        raise classify_failure(proc.returncode, err.decode(errors="replace")[:8192], proc.returncode != 3)
+    try:
+        return json.loads(out)
+    except ValueError as exc:
+        raise CaptureError("PARSE_ERROR", "Dump output could not be parsed", detail=out[:200].decode(errors="replace"))
 
 
 class DumpManager:
@@ -52,29 +82,17 @@ class DumpManager:
         if target.identity in self._busy:
             raise AppError("CAPTURE_BUSY", "A dump is already running for this target", 409)
         self._busy.add(target.identity)
-        sections: list[str] = [f"# TachyonPulse dump  pid={target.pid}  reason={reason}",
-                               "# method: two sequential short captures (not an atomic view)"]
-        errors: list[CaptureError] = []
-        got_any = False
         try:
-            sampler = TachyonSampler(self.settings, target, runtime_version)
-            for mode, title in (("threads", "Python threads (wall clock)"), ("async_all", "Async tasks (all)")):
-                try:
-                    result = await sampler.capture(CaptureConfig(pid=target.pid, mode=mode,  # type: ignore[arg-type]
-                                                                 duration_seconds=DUMP_WINDOW_SECONDS,
-                                                                 rate_hz=DUMP_RATE_HZ))
-                    got_any = got_any or bool(result.stacks)
-                    sections.append(render_section(title, result.stacks))
-                except CaptureError as exc:
-                    errors.append(exc)
-                    sections.append(f"== {title} ==\nFAILED: {exc.code}: {exc.message}")
+            data = await read_dump(self.settings.tachyon_python, target.pid)
+            text = render_dump(data, reason=reason)
+            status = "partial" if data.get("errors") else "complete"
+            error_code = "PARTIAL_DUMP" if data.get("errors") else None
+            error_message = "; ".join(data["errors"])[:500] if data.get("errors") else None
+        except CaptureError as exc:
+            text, status, error_code, error_message = None, "failed", exc.code, exc.message
         finally:
             self._busy.discard(target.identity)
-
-        status = "complete" if got_any and not errors else "partial" if got_any else "failed"
-        first = errors[0] if errors else None
         return await asyncio.to_thread(
             self.repo.add_dump, session_id=session_id, pid=target.pid, creation_time=target.create_time,
-            reason=reason, mode="threads+async_all", method="short_capture", status=status,
-            text="\n\n".join(sections), error_code=first.code if first else None,
-            error_message=first.message if first else None)
+            reason=reason, mode="threads+tasks", method="tachyon_dump", status=status, text=text,
+            error_code=error_code, error_message=error_message)

@@ -93,7 +93,8 @@ Linux and macOS are not tested here. See [manual setup](#manual-setup).
 .\scripts\setup.ps1
 ```
 
-This installs Python 3.14 and 3.15 through uv, creates both environments, installs the backend package, and runs `npm ci`.
+This installs CPython 3.15.3 and 3.14 through uv, creates both environments, installs the backend package, and runs `npm ci`.
+It needs a uv release that knows CPython 3.15.3 (December 2026 or later). Run `uv self update` first if `uv python install 3.15.3` fails.
 
 ### 2. Start the two servers (separate terminals)
 
@@ -116,14 +117,14 @@ Open **<http://127.0.0.1:5173>**.
 | **Profile a real process** | Start the target below, send traffic, then **Overview → New session → Python process → Profile PID**. |
 
 ```powershell
-# A persistent target (CPython 3.15) with deliberate problems
+# A persistent FastAPI target (CPython 3.15) with deliberate problems. Add $env:DEMO_CHAOS="1" for background chaos.
 .\.venv\Scripts\python.exe -m uvicorn demo_target.app:app --host 127.0.0.1 --port 8001 --loop asyncio
 
 # Traffic for it (another terminal)
 .\.venv-backend\Scripts\python.exe benchmarks/load_test.py --seconds 60 --paths /block /json /fast
 ```
 
-Profile it in **async** mode and open **Blocker Alerts**. You should see a potential blocker at `block (app.py:32)`, a hidden
+Profile it in **async** mode and open **Blocker Alerts**. You should see a potential blocker at `block (app.py:148)`, a hidden
 `time.sleep(0.05)` inside an `async def`, and another at `raw_decode` for synchronous JSON parsing. `/fix` and `/threaded`
 are the negative controls and are not flagged.
 
@@ -152,12 +153,12 @@ The target misbehaves on purpose. Run it only on loopback in development.
 
 ```powershell
 # Windows
-uv python install 3.15
+uv python install 3.15.3 3.14
 
-uv venv .venv --python 3.15                       # CPython 3.15: demo target and sampler
-uv pip install --python .venv\Scripts\python.exe starlette uvicorn "anyio<4.13"
+uv venv .venv --python 3.15.3                     # CPython 3.15: sampler, demo target, and (optionally) API and CLI
+uv pip install --python .venv\Scripts\python.exe -e ".\backend[dev]"
 
-uv venv .venv-backend --python 3.14               # stable: control plane, CLI, tests
+uv venv .venv-backend --python 3.14               # optional second environment: the API, CLI and tests on 3.14
 uv pip install --python .venv-backend\Scripts\python.exe -e ".\backend[dev]"
 
 cd frontend; npm ci
@@ -165,8 +166,8 @@ cd frontend; npm ci
 
 ```bash
 # Linux / macOS (same layout; not verified in this repository)
-uv python install 3.15
-uv venv .venv --python 3.15 && uv pip install --python .venv/bin/python starlette uvicorn "anyio<4.13"
+uv python install 3.15.3 3.14
+uv venv .venv --python 3.15.3 && uv pip install --python .venv/bin/python -e "./backend[dev]"
 uv venv .venv-backend --python 3.14 && uv pip install --python .venv-backend/bin/python -e "./backend[dev]"
 (cd frontend && npm ci)
 ```
@@ -177,8 +178,8 @@ Sampling another process needs ptrace access on Linux and the `task_for_pid` ent
 Confirm the sampler works:
 
 ```powershell
-.\.venv\Scripts\python.exe -m profiling.sampling --help          # lists run, attach, replay
-.\.venv\Scripts\python.exe -m profiling.sampling attach --help
+.\.venv\Scripts\python.exe -m profiling.sampling --help          # lists run, attach, dump, replay
+.\.venv\Scripts\python.exe backend\tachyonpulse\samplers\tachyon_agent.py check
 ```
 
 The **Settings** page and `GET /api/health` also report whether the sampler is ready.
@@ -193,7 +194,7 @@ flowchart LR
     UI["React dashboard<br/>Vite, TypeScript, D3"]
     API["FastAPI control plane<br/>REST + WebSocket"]
     SM["Session manager<br/>per-target lock, concurrency cap"]
-    SAMP["Tachyon adapter<br/>python -m profiling.sampling attach"]
+    SAMP["PID attachment engine<br/>tachyon_agent.py on CPython 3.15<br/>(Tachyon RemoteUnwinder)"]
     DEMO["Synthetic demo sampler"]
     AN["Analysis<br/>normalizer, flame graph, diff,<br/>blocker detector, async and thread views"]
     HUB["WebSocket hub<br/>bounded queues"]
@@ -213,17 +214,18 @@ flowchart LR
 ```
 
 1. **Validate.** You pick an authorized PID. The API checks ownership, creation time and runtime compatibility.
-2. **Capture.** One bounded window per cycle, run as a subprocess (no shell) that writes collapsed stacks to a private temp file.
+2. **Capture.** The PID attachment engine (`backend/tachyonpulse/samplers/tachyon_agent.py`) runs on the 3.15 interpreter as a
+   subprocess (no shell). It reads the target with Tachyon's `RemoteUnwinder` and `CollapsedStackCollector`, one bounded window per cycle.
 3. **Normalize.** Output becomes canonical root-to-leaf stacks. A malformed row raises an error; nothing is silently skipped.
 4. **Analyze.** Flame graph, hotspots, task and thread views, blocker alerts.
 5. **Deliver.** The snapshot is stored and broadcast. Stopping cancels and reaps **only the sampler**, never the target.
 
 ### Capture modes
 
-Flag combinations are verified against `attach --help` on CPython 3.15.0a6. `--async-aware` cannot be combined with `--mode` or
+Each mode makes the same reads as the matching `profiling.sampling attach` flags on CPython 3.15.3. `--async-aware` cannot be combined with `--mode` or
 `--all-threads`, so async and thread views are separate modes.
 
-| Mode | Sampler flags | Use it for |
+| Mode | Same reads as | Use it for |
 |---|---|---|
 | `async` | `--async-aware --async-mode running` | Executing coroutine paths. The mode blocker detection needs. |
 | `async_all` | `--async-aware --async-mode all` | Running and suspended tasks. A waiting task is not evidence of a blocker. |
@@ -236,12 +238,11 @@ Sampling rate 100 to 5000 Hz (`500hz`, `1khz`, `2k`, or a number). Capture windo
 
 | Environment | Python | Runs |
 |---|---|---|
-| `.venv` | **3.15.0a6** | Demo target and the Tachyon sampler subprocess |
-| `.venv-backend` | **3.14** | FastAPI control plane, CLI, tests |
+| `.venv` | **3.15.3** | Sampler engine, demo target, and the whole backend: `.\.venv\Scripts\tachyonpulse.exe` is a Python 3.15 CLI |
+| `.venv-backend` | **3.14** | Optional. The same API, CLI and tests on a second interpreter (CI uses it) |
 
-The sampler must match the target's Python version. On the 3.15.0a6 alpha, `pydantic-core` does not load and `anyio` 4.13+ expects a
-`sentinel` builtin the alpha lacks. So the API runs on a stable interpreter, and only the sampler and the demo target use 3.15.
-For the same reason the bundled target is a Starlette app (FastAPI's foundation) rather than FastAPI.
+The sampler must match the target's Python version, so it always runs on `.venv`. The control plane works on either interpreter.
+Earlier versions of this project used the 3.15.0a6 alpha, where `pydantic-core` (and so FastAPI) did not load. On 3.15.3 it does.
 
 ---
 
@@ -325,7 +326,7 @@ Installed as `tachyonpulse` in `.venv-backend`.
 |---|---|
 | `tachyonpulse processes` | List authorized Python processes with version and compatibility |
 | `tachyonpulse attach PID [--mode async\|async_all\|threads\|cpu] [--rate 1khz] [--duration 10] [--threshold-ms 20] [--out profile.json]` | One capture window. Prints hotspots and potential blockers |
-| `tachyonpulse dump PID` | Short thread and async capture (see [Known limits](#known-limits)) |
+| `tachyonpulse dump PID [--json]` | One-shot raw stack traces: every thread's full Python stack and every asyncio task's await chain |
 | `tachyonpulse compare BASELINE.json CURRENT.json [--top 10]` | Differential of two files written by `attach --out` |
 | `tachyonpulse serve [--host 127.0.0.1] [--port 8000] [--reload]` | Start the API. Warns if you bind beyond loopback |
 
@@ -397,7 +398,7 @@ Use `"provider": "demo"` with no `pid` for synthetic data. If the target's Pytho
 | GET, POST | `/api/profiles/saved`, `/api/profiles/{id}/save` | Saved profiles, save a window |
 | DELETE | `/api/profiles/{id}` | Delete one window |
 | POST | `/api/diff` | Compare two profiles (409 if mode or measurement differ) |
-| POST | `/api/dumps`, `/api/sessions/{id}/dump` | Manual diagnostic dump |
+| POST | `/api/dumps`, `/api/sessions/{id}/dump` | Manual one-shot dump: full thread tracebacks and asyncio await chains |
 | GET | `/api/dumps`, `/api/dumps/{id}` | List and read dumps |
 | DELETE | `/api/dumps/{id}` | Delete one dump |
 | POST, GET, DELETE | `/api/health-targets` | Manage watchdog targets |
@@ -483,7 +484,7 @@ tachyonpulse/
 │       ├── styles/              office.css (design tokens), dashboard.css, workspace.css
 │       ├── api/client.ts        fetch wrapper with token and typed errors
 │       └── types/profile.ts     mirrors the backend contract (schema_version 1)
-├── demo_target/                 Starlette target with deliberate problems (CPython 3.15)
+├── demo_target/                 Chaotic FastAPI target with deliberate problems (CPython 3.15)
 ├── benchmarks/                  load_test.py, paired.py, results/
 ├── scripts/                     setup.ps1, example.py
 ├── database/                    mysql.sql, postgresql.sql, handoff notes
@@ -569,8 +570,8 @@ Full results and the real incident exercise: [docs/VERIFICATION.md](docs/VERIFIC
 | First snapshot takes a few seconds | One full capture window (default 2 s) plus analysis. The status bar shows the refresh gap. |
 | "Empty window" banner | The target was idle, or the mode saw nothing running (for example `async` against a purely threaded app). |
 | Blocker alerts say "unavailable" | Detection needs mode `async` (running tasks, wall clock). Other modes cannot attribute samples to the event loop. |
-| `ImportError: DLL load failed ... _pydantic_core` | You installed the backend into the 3.15 alpha environment. Use `.venv-backend` (3.14) for the API. |
-| `NameError: name 'sentinel' is not defined` | `anyio` 4.13+ on the 3.15 alpha. In `.venv`, install `"anyio<4.13"`. |
+| `ImportError: DLL load failed ... _pydantic_core` | `.venv` is still on the 3.15.0a6 alpha. Recreate it on 3.15.3 (`uv self update`, then `.\scripts\setup.ps1`). |
+| The sampler fails with an error inside another Python's `Lib` folder | A parent process set `PYTHONHOME`. TachyonPulse removes it when it starts the sampler; do the same in your own scripts. |
 | `npm` blocked by PowerShell execution policy | Use `npm.cmd`, as in the commands above. |
 | Port 5173 or 8000 already in use | The Vite config uses `strictPort`. Stop the other process, or change the port flags and `TACHYONPULSE_BACKEND` together. |
 | `example.py` cannot connect | Both servers must be running, and the API must be reachable through `http://127.0.0.1:5173`. |
@@ -581,11 +582,11 @@ Full results and the real incident exercise: [docs/VERIFICATION.md](docs/VERIFIC
 
 ## Known limits
 
-- **No `dump` subcommand.** CPython 3.15.0a6's `profiling.sampling` offers only `run`, `attach` and `replay`. A dump here is two short sequential captures (threads, then async tasks): separate observations, not one atomic snapshot, and labelled that way.
+- **Dumps read threads, then tasks.** The two reads happen in one process a few milliseconds apart, without pausing the target, so they are not one atomic instant.
 - **Samples are not durations.** Flame-graph width means observed frequency. Folded stacks drop ordering and timestamps, so a contiguous block can never be proven.
 - **Detection is best-effort.** It cannot see spikes shorter than the sampling interval, and it does not assume work in thread pools blocks the loop.
 - **Latency and throughput cannot come from stack samples.** They appear only when a load generator posts a result (`/api/sessions/{id}/load`), and show `n/a` otherwise.
-- **Alpha interpreter.** 3.15.0a6 is a pre-release. Flags and behavior may change before the final release.
+- **Same minor version.** The sampler must run the target's Python minor version (3.15). Older targets are not supported.
 - **Scope of validation.** Standard asyncio on one Uvicorn worker, on Windows. Other event loops, frameworks and platforms are untested.
 - **Overhead is unproven.** See [Benchmarks](#benchmarks-and-verification).
 

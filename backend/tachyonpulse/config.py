@@ -16,6 +16,18 @@ def _default_tachyon_python() -> str:
     return str(candidate) if candidate.exists() else sys.executable
 
 
+_INHERITED_PYTHON_VARS = ("PYTHONHOME", "PYTHONPATH", "UV_INTERNAL__PYTHONHOME", "__PYVENV_LAUNCHER__")
+
+
+def interpreter_env() -> dict[str, str]:
+    """Environment for starting a *different* Python (the 3.15 sampler, or a target).
+
+    A uv-managed interpreter sets PYTHONHOME for itself, and a child process inherits it. A child of
+    another Python version would then load this interpreter's standard library and fail at import.
+    """
+    return {k: v for k, v in os.environ.items() if k not in _INHERITED_PYTHON_VARS}
+
+
 def _env_int(name: str, default: int) -> int:
     raw = os.environ.get(f"TACHYONPULSE_{name}")
     return int(raw) if raw else default

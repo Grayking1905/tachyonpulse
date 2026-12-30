@@ -44,10 +44,31 @@ def test_attach_prints_hotspots_alerts_and_writes_json(fake_sampler, tmp_path):
     assert json.loads(out.read_text())["profile"]["pid"] == 42
 
 
-def test_dump_prints_both_sections(fake_sampler):
-    result = runner.invoke(cli.app, ["dump", "42"])
+DUMP = {"pid": 42, "captured_at": "t", "python": "3.15.3", "errors": [],
+        "threads": [{"interpreter_id": 0, "thread_id": 7, "status": ["HAS_GIL"],
+                     "frames": [{"func": "leaf", "file": "app.py", "line": 9},
+                                {"func": "main", "file": "app.py", "line": 1}]}],
+        "tasks": [{"thread_id": 7, "task_id": 1, "name": "Task-1",
+                   "coroutine_stack": [[{"func": "handler", "file": "app.py", "line": 5}]],
+                   "awaited_by": [{"task_id": 2, "frames": [{"func": "gather", "file": "tasks.py", "line": 3}]}]}]}
+
+
+@pytest.mark.parametrize("flag", [[], ["--json"]])
+def test_dump_prints_threads_and_tasks(fake_sampler, monkeypatch, flag):
+    async def read(python, pid):
+        assert pid == 42
+        return DUMP
+
+    monkeypatch.setattr(cli, "read_dump", read)
+    result = runner.invoke(cli.app, ["dump", "42", *flag])
     assert result.exit_code == 0, result.output
-    assert "== Python threads ==" in result.output and "== Async tasks ==" in result.output
+    if flag:
+        assert json.loads(result.output)["tasks"][0]["name"] == "Task-1"
+    else:
+        out = result.output
+        assert "== Threads (1) ==" in out and "== Asyncio tasks (1) ==" in out
+        assert out.index("in main") < out.index("in leaf")  # oldest call first, like a traceback
+        assert "awaited by task id 2" in out
 
 
 def test_processes_lists_compatibility(fake_sampler, monkeypatch):
