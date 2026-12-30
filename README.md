@@ -347,6 +347,7 @@ All settings are optional environment variables (see `.env.example`). The API do
 | `TACHYONPULSE_MAX_CONCURRENT_CAPTURES` | `2` | Global cap on simultaneous real captures |
 | `TACHYONPULSE_RETENTION_DAYS` | `0` (keep everything) | Delete sessions, unsaved windows, dumps, reports and audit events older than this many days, at startup and then hourly. Saved profiles, their sessions, running sessions and watchdog targets are kept. |
 | `TACHYONPULSE_HOST`, `TACHYONPULSE_PORT` | `127.0.0.1`, `8000` | Only the bind address **reported** by `/api/health`. The real address comes from the `uvicorn` or `tachyonpulse serve` flags, so keep them in agreement. |
+| `TACHYONPULSE_CORS_ORIGINS` | `http://127.0.0.1:5173,http://localhost:5173` | Dashboard origins the API accepts (REST CORS, WebSocket and traffic checks). Comma-separated. Set it when the dashboard runs on another port. |
 | `TACHYONPULSE_BACKEND` | `http://127.0.0.1:8000` | Where the Vite dev server finds the API |
 
 <details>
@@ -629,6 +630,7 @@ and the dashboard's light and dark theme tokens.
 | [docs/project_context.md](docs/project_context.md) | Research notes: Tachyon, PEP 799 and 831, sampling trade-offs, risks, four-week plan |
 | [docs/TachyonPulse_FULL_PROJECT_GUIDE.md](docs/TachyonPulse_FULL_PROJECT_GUIDE.md) | Full architecture, module guide, schemas, API and WebSocket contracts, roadmap |
 | [docs/API_PERFORMANCE.md](docs/API_PERFORMANCE.md) | Recording route timing, privacy, reading the report |
+| [docs/FEATURES.md](docs/FEATURES.md) | Each feature of the brief, where it lives, the test that proves it, and the remaining differences |
 | [docs/BENCHMARK_REPORT.md](docs/BENCHMARK_REPORT.md) | Test results, measured overhead and component timings |
 | [docs/VERIFICATION.md](docs/VERIFICATION.md) | What was run, with measured results and caveats |
 | [database/README.md](database/README.md) | MySQL and PostgreSQL schema handoff |

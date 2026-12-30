@@ -28,6 +28,12 @@ def interpreter_env() -> dict[str, str]:
     return {k: v for k, v in os.environ.items() if k not in _INHERITED_PYTHON_VARS}
 
 
+def _env_origins() -> tuple[str, ...]:
+    """TACHYONPULSE_CORS_ORIGINS: comma-separated dashboard origins, e.g. a `vite preview` on another port."""
+    raw = os.environ.get("TACHYONPULSE_CORS_ORIGINS", "")
+    return tuple(o.strip().rstrip("/") for o in raw.split(",") if o.strip())
+
+
 def _env_int(name: str, default: int) -> int:
     raw = os.environ.get(f"TACHYONPULSE_{name}")
     return int(raw) if raw else default
@@ -63,4 +69,5 @@ class Settings:
             token=os.environ.get("TACHYONPULSE_TOKEN") or None,
             max_concurrent_captures=_env_int("MAX_CONCURRENT_CAPTURES", 2),
             retention_days=max(0, _env_int("RETENTION_DAYS", 0)),
+            cors_origins=_env_origins() or cls.cors_origins,
         )
