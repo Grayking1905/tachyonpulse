@@ -274,7 +274,7 @@ Press **Ctrl+K** to jump to any view. Light, dark and system themes are in the t
 | | **Event Loop Blockers** | `/alerts` | Search, filter by confidence and kind. Call path, evidence, limitations. |
 | | **Differential** | `/diff` | Baseline vs current (for example Commit A vs Commit B): functions that regressed in CPU time, added and removed paths. Each side can come from saved profiles, the live session, or any window of any past session. |
 | | **Folded Profile** | `/folded` | Static folded-stack profiles drawn with `d3-flame-graph`. Open stored profiles or `.collapsed` files; save them for comparison. |
-| History | **Snapshots** | `/snapshots` | Session history and saved profiles. Opening one never interrupts a live session. |
+| History | **Snapshots** | `/snapshots` | Session history and saved profiles. Opening one never interrupts a live session. **Whole session flame graph** adds up every stored window of a session into one saved profile. |
 | | **Hung Snapshots** | `/hung` | Manual dump, health watchdog, stored dumps. |
 | | **Profile reports** | `/reports` | Export HTML or JSON and download earlier exports. |
 | System | **Settings** | `/settings` | Theme, API token, sampler status, enforced limits, audit log. |
@@ -420,6 +420,7 @@ Use `"provider": "demo"` with no `pid` for synthetic data. If the target's Pytho
 | GET | `/api/profiles/{id}`, `/api/profiles/{id}/analysis` | Stored profile, or the full analyzed view |
 | GET | `/api/profiles/{id}/folded` | The profile as Tachyon collapsed text (for `d3-flame-graph` and other tools) |
 | POST | `/api/profiles/import` | Store a folded profile `{name, folded, mode, rate_hz, duration_seconds}`, for example Commit A |
+| POST | `/api/sessions/{id}/merge` | Whole-session profile: sum every stored window per call path into one saved profile, in a new session with provider `merge`. Returns `{profile_id, session_id, name, windows, total_samples}`. A running session merges the windows so far |
 | GET, POST | `/api/profiles/saved`, `/api/profiles/{id}/save` | Saved profiles, save a window |
 | DELETE | `/api/profiles/{id}` | Delete one window |
 | POST | `/api/diff` | Compare two profiles: share change, and `regressions` with self time in ms per second (CPU time in `cpu` mode). 409 if mode or measurement differ |

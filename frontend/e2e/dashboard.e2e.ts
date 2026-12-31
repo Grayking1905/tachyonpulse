@@ -47,6 +47,13 @@ test("a demo session streams a flame graph, and its windows show up in Different
   await page.getByRole("button", { name: "Stop session" }).click();
   await expect(page.getByRole("button", { name: "New session" })).toBeEnabled({ timeout: 20_000 });
 
+  // Whole-session flame graph: merge the stored windows and open the result.
+  await page.goto("/snapshots");
+  await page.locator("table.data tbody tr").first().click();
+  await page.getByRole("button", { name: "Whole session flame graph" }).click();
+  await expect(page).toHaveURL(/\/live/);
+  await expect.poll(() => page.locator("svg rect").count(), { timeout: 10_000 }).toBeGreaterThan(3);
+
   await page.goto("/diff");
   const source = page.getByRole("combobox", { name: "Baseline source" });
   await expect.poll(() => source.locator("option").count()).toBeGreaterThan(1);
