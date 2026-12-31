@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -26,6 +28,22 @@ def client(tmp_path):
     settings = Settings(data_dir=tmp_path / "data")
     with TestClient(create_app(settings)) as c:
         yield c
+
+
+def attach_allowed() -> bool:
+    """Can a process attach to a sibling process here? Windows: same user is enough.
+
+    Linux needs root or `kernel.yama.ptrace_scope` 0 (GitHub's Ubuntu runners use 1).
+    macOS needs root. Tests that attach skip with this reason instead of failing.
+    """
+    if sys.platform == "win32":
+        return True
+    if os.geteuid() == 0:
+        return True
+    if sys.platform.startswith("linux"):
+        scope = Path("/proc/sys/kernel/yama/ptrace_scope")
+        return not scope.exists() or scope.read_text().strip() == "0"
+    return False
 
 
 def tachyon_python() -> str | None:

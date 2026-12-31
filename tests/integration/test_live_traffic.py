@@ -14,6 +14,8 @@ from fastapi.testclient import TestClient
 from tachyonpulse.api import create_app
 from tachyonpulse.config import Settings
 
+from ..conftest import attach_allowed
+
 APP = """
 import os
 import asyncio
@@ -59,6 +61,7 @@ def wait_for(check, seconds=15):
 
 
 @pytest.mark.skipif(not hasattr(sys, "remote_exec"), reason="CPython runtime debugger required")
+@pytest.mark.skipif(not attach_allowed(), reason="this OS does not let a process attach to a sibling (ptrace)")
 def test_attach_request_correlation_and_detach(tmp_path):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))

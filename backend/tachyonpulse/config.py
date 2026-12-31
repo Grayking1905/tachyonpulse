@@ -28,6 +28,36 @@ def interpreter_env() -> dict[str, str]:
     return {k: v for k, v in os.environ.items() if k not in _INHERITED_PYTHON_VARS}
 
 
+def load_env_file(path: Path | None = None) -> list[str]:
+    """Copy TACHYONPULSE_* lines from a `.env` file into os.environ. Variables already set in the shell win.
+
+    Only this app's own keys are read, so a stray PYTHONPATH or PATH line cannot change how Python starts.
+    Format: KEY=VALUE per line, `#` comments, optional `export ` prefix and matching quotes. Returns keys set.
+    """
+    if path is None:
+        raw = os.environ.get("TACHYONPULSE_ENV_FILE", "").strip()
+        path = Path(raw) if raw else REPO_ROOT / ".env"
+    if not path.is_file():
+        return []
+    lines = path.read_text(encoding="utf-8-sig").splitlines()
+    loaded = []
+    for line in lines:
+        line = line.strip()
+        if line.startswith("export "):
+            line = line[7:].lstrip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = (part.strip() for part in line.split("=", 1))
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        elif " #" in value:
+            value = value.split(" #", 1)[0].rstrip()
+        if key.startswith("TACHYONPULSE_") and key.isidentifier() and key not in os.environ:
+            os.environ[key] = value
+            loaded.append(key)
+    return loaded
+
+
 def _env_origins() -> tuple[str, ...]:
     """TACHYONPULSE_CORS_ORIGINS: comma-separated dashboard origins, e.g. a `vite preview` on another port."""
     raw = os.environ.get("TACHYONPULSE_CORS_ORIGINS", "")
@@ -80,6 +110,7 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> "Settings":
+        load_env_file()
         data_dir = os.environ.get("TACHYONPULSE_DATA_DIR")
         return cls(
             host=os.environ.get("TACHYONPULSE_HOST", "").strip() or "127.0.0.1",

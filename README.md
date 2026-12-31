@@ -85,7 +85,7 @@ API performance shows a **real recording** of the bundled example target.
 ## Quick start
 
 **You need:** [uv](https://docs.astral.sh/uv/), Node.js 24.15+, and Git. Developed and verified on Windows 10/11.
-Linux and macOS are not tested here. See [manual setup](#manual-setup).
+On Linux and macOS, CI runs the backend tests without attaching to processes. See [manual setup](#manual-setup).
 
 ### 1. Set up (once)
 
@@ -347,7 +347,9 @@ Installed as `tachyonpulse` in `.venv-backend`.
 
 ## Configuration
 
-All settings are optional environment variables (see `.env.example`). The API does not auto-load `.env`, so set them in the shell that starts it.
+All settings are optional environment variables. You can also copy `.env.example` to `.env` in the repo root:
+the API and CLI read its `TACHYONPULSE_*` lines at startup (other keys are ignored). A variable already set in the
+shell wins over `.env`. Point `TACHYONPULSE_ENV_FILE` at another file if you keep it elsewhere.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -540,7 +542,14 @@ See [database/README.md](database/README.md).
 # Frontend: Vitest + Testing Library, then a type-checked production build
 npm.cmd --prefix frontend test
 npm.cmd --prefix frontend run build
+
+# Browser end-to-end: the built dashboard, served by the real API, in a real browser (synthetic demo)
+npx.cmd --prefix frontend playwright install chromium   # once; or set $env:PW_CHANNEL="chrome" or "msedge"
+npm.cmd --prefix frontend run e2e
 ```
+
+CI runs the backend on Windows (with the 3.15 sampler, so real-attach tests run), Ubuntu and macOS (Python 3.14 only:
+real-attach and live-traffic tests skip there), plus the frontend tests, the build and the browser tests.
 
 - `tests/fixtures/` holds real `--collapsed` captures from the demo target, so the parser is tested against actual output.
 - `tests/integration/test_real_tachyon.py` starts the target on CPython 3.15, attaches, finds the hidden blocker, rejects a duplicate session,

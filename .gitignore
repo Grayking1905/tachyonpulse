@@ -19,3 +19,7 @@ data/*
 # agent notes and skills (local only)
 .agents/
 AGENTS.md
+
+# Playwright output
+frontend/test-results/
+frontend/playwright-report/
