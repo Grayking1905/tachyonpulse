@@ -23,3 +23,6 @@ AGENTS.md
 # Playwright output
 frontend/test-results/
 frontend/playwright-report/
+
+# TypeScript build cache (rewritten by every build)
+frontend/tsconfig.tsbuildinfo
