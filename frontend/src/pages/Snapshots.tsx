@@ -45,6 +45,15 @@ export default function Snapshots() {
       await load();
     } catch (e) { setErr(errorMessage(e)); }
   };
+  const [merging, setMerging] = useState(false);
+  const mergeSession = async (sessionId: string) => {
+    setMerging(true); setErr(null);
+    try {
+      const r = await api.post<{ profile_id: string }>(`/api/sessions/${sessionId}/merge`);
+      await load();
+      await open(r.profile_id);
+    } catch (e) { setErr(errorMessage(e)); } finally { setMerging(false); }
+  };
   const save = async (id: string) => {
     try { await api.post(`/api/profiles/${id}/save`, { name: null }); await load(); setProfiles((x) => x.map((r) => (r.id === id ? { ...r, pinned: 1 } : r))); }
     catch (e) { setErr(errorMessage(e)); }
@@ -62,7 +71,8 @@ export default function Snapshots() {
               <tbody>{sessions.map((s) => (
                 <tr key={s.id} className={s.id === selected ? "selected" : ""} onClick={() => setSelected(s.id)} style={{ cursor: "pointer" }}>
                   <td><button className="btn small" onClick={() => setSelected(s.id)}>{fmtTime(s.started_at ?? s.created_at)}</button></td>
-                  <td>{s.synthetic ? <span className="badge synthetic">synthetic</span> : `PID ${s.pid}`}</td>
+                  <td>{s.synthetic ? <span className="badge synthetic">synthetic</span> : s.pid ? `PID ${s.pid}` : s.provider}
+                    {s.provider === "merge" && <> <span className="badge">whole session</span></>}</td>
                   <td>{modeLabel[s.mode]}</td>
                   <td><span className={`badge ${s.status === "failed" ? "err" : s.status === "running" ? "ok" : ""}`} title={s.failure_reason ?? ""}>{s.failure_code ?? s.status}</span></td>
                   <td className="num">{s.sequence}</td>
@@ -75,6 +85,11 @@ export default function Snapshots() {
         </section>
         <section className="card">
           <h3>{selected ? "Captured windows" : "Saved profiles"}</h3>
+          {selected && !!profiles.length && <div className="row" style={{ marginBottom: 8 }}>
+            <button className="btn primary small" disabled={merging} onClick={() => mergeSession(selected)}>
+              {merging ? "Merging…" : "Whole session flame graph"}</button>
+            <span className="muted small">Adds up every stored window into one saved profile you can open, compare and export.</span>
+          </div>}
           {selected ? (
             !profiles.length ? <div className="muted">No windows stored for this session. Old unsaved windows are pruned.</div> : (
               <div className="table-wrap"><table className="data">

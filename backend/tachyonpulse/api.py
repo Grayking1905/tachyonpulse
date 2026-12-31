@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 
 from . import __version__
 from .analysis.differential import diff_profiles
+from .analysis.merge import merge_windows
 from .analysis.pipeline import analyze
 from .config import Settings
 from .core.process_manager import _current_user, list_python_processes, resolve_target
@@ -395,6 +396,60 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         await asyncio.to_thread(store)
         return {"profile_id": snap.profile_id, "session_id": info.id, "name": req.name,
+                "total_samples": snap.total_samples}
+
+    @app.post("/api/sessions/{session_id}/merge", status_code=201)
+    async def merge_session(session_id: str, state: AppState = Depends(auth)):
+        """Whole-session flame graph: add up every stored window into one saved profile in a new session.
+
+        Stored as its own profile so the Live, Async and Thread views, Differential, reports and folded export
+        all work on it unchanged. A running session merges the windows captured so far.
+        """
+        src = await asyncio.to_thread(state.repo.get_session, session_id) if valid_id(session_id) else None
+        if src is None:
+            raise NotFound("Session")
+
+        def build():
+            rows = state.repo.list_profiles(session_id, 500)
+            snaps = [s for s in (state.repo.get_profile(r["id"]) for r in rows) if s is not None]
+            merged = merge_windows(snaps)  # raises on an empty list, so snaps[0] exists below
+            return merged, snaps[0]
+
+        merged, first = await asyncio.to_thread(build)
+        created = now_iso()
+        source = src.label or (f"PID {src.pid}" if src.pid else src.scenario or src.provider)
+        name = f"Whole session · {source}"[:80]
+        window = merged.elapsed_seconds or merged.duration_seconds
+        info = SessionInfo(id=new_id("sess"), provider="merge", synthetic=src.synthetic, pid=src.pid, mode=src.mode,
+                           duration_seconds=max(1, round(window)), sampling_rate_hz=src.sampling_rate_hz,
+                           blocker_threshold_ms=src.blocker_threshold_ms, max_session_seconds=max(2, round(window)),
+                           status="completed", created_at=created, started_at=src.started_at or src.created_at,
+                           ended_at=src.ended_at or created, label=name, scenario=src.scenario)
+        notes = [f"Whole session {src.id}: {merged.windows} window(s), #{merged.first_sequence} to "
+                 f"#{merged.last_sequence}, added together.",
+                 "Counts are summed over all windows. A blocker estimate here is a session total, "
+                 "not one continuous block."]
+        if src.sequence > merged.windows:
+            notes.append(f"{src.sequence - merged.windows} window(s) were already pruned or deleted and are not included.")
+        if state.sessions.is_active(session_id):
+            notes.append("The session was still running: later windows are not included.")
+        snap = ProfileSnapshot(profile_id=new_id("prof"), session_id=info.id, sequence=1, provider=first.provider,
+                               synthetic=src.synthetic, pid=src.pid, mode=first.mode, measurement=first.measurement,
+                               duration_seconds=merged.duration_seconds, elapsed_seconds=merged.elapsed_seconds,
+                               requested_sampling_rate_hz=first.requested_sampling_rate_hz,
+                               effective_sampling_rate_hz=merged.effective_sampling_rate_hz,
+                               total_samples=total_samples(merged.stacks), captured_at=created, runtime=first.runtime,
+                               status=merged.status, stacks=merged.stacks, thread_stacks=merged.thread_stacks,
+                               diagnostics=notes)
+
+        def store():
+            state.repo.create_session(info, None)
+            state.repo.add_profile(snap)
+            state.repo.pin_profile(snap.profile_id, name)
+            state.repo.audit("local", "session_merge", snap.profile_id, src.id)
+
+        await asyncio.to_thread(store)
+        return {"profile_id": snap.profile_id, "session_id": info.id, "name": name, "windows": merged.windows,
                 "total_samples": snap.total_samples}
 
     @app.delete("/api/profiles/{profile_id}", status_code=204)

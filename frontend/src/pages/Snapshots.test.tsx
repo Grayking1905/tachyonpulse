@@ -4,8 +4,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import Snapshots from "./Snapshots";
 
+const { openProfile } = vi.hoisted(() => ({ openProfile: vi.fn() }));
 vi.mock("../hooks/useProfiling", () => ({
-  useProfiling: () => ({ session: null, openProfile: vi.fn() }),
+  useProfiling: () => ({ session: null, openProfile }),
   isRunning: (s: { status: string } | null) => s?.status === "running",
 }));
 
@@ -15,7 +16,9 @@ const session = (id: string, status: string) => ({ id, status, mode: "async", sy
 beforeEach(() => {
   vi.spyOn(api, "get").mockImplementation(async (path: string) =>
     (path.startsWith("/api/sessions?") ? { sessions: [session("sess_done", "completed"), session("sess_live", "running")] }
-      : { profiles: [] }) as never);
+      : path.startsWith("/api/sessions/sess_done/profiles")
+        ? { profiles: [{ id: "prof_1", sequence: 1, total_samples: 5, captured_at: "2026-12-01T00:00:02Z" }] }
+        : { profiles: [] }) as never);
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -33,4 +36,14 @@ it("deletes a finished session after confirmation and cannot delete a running on
   confirm.mockReturnValueOnce(true);
   fireEvent.click(done);
   await waitFor(() => expect(del).toHaveBeenCalledWith("/api/sessions/sess_done"));
+});
+
+it("merges a session's windows and opens the whole-session profile", async () => {
+  const post = vi.spyOn(api, "post").mockResolvedValue({ profile_id: "prof_merged" } as never);
+  render(<MemoryRouter><Snapshots /></MemoryRouter>);
+  const rowButtons = await screen.findAllByRole("button", { name: /2026|12\/1|1\/12/ });
+  fireEvent.click(rowButtons[0]);
+  fireEvent.click(await screen.findByRole("button", { name: "Whole session flame graph" }));
+  await waitFor(() => expect(openProfile).toHaveBeenCalledWith("prof_merged"));
+  expect(post).toHaveBeenCalledWith("/api/sessions/sess_done/merge");
 });
