@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from pathlib import Path
+from typing import Optional
 
 import typer
 
@@ -121,10 +123,18 @@ def compare(baseline: Path, current: Path, top: int = 10) -> None:
 
 
 @app.command()
-def serve(host: str = "127.0.0.1", port: int = 8000, reload: bool = False) -> None:
-    """Start the API server (bind to localhost unless you know why not)."""
+def serve(host: Optional[str] = None, port: Optional[int] = None, reload: bool = False) -> None:
+    """Start the API server, and the built dashboard if present. Defaults: TACHYONPULSE_HOST/PORT, else 127.0.0.1:8000."""
     import uvicorn
 
+    host = host or os.environ.get("TACHYONPULSE_HOST", "").strip() or "127.0.0.1"
+    try:
+        port = port or Settings.from_env().port
+    except ValueError as exc:
+        typer.secho(f"error: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(2) from None
+    # The app reads these to report its real address in /api/health.
+    os.environ["TACHYONPULSE_HOST"], os.environ["TACHYONPULSE_PORT"] = host, str(port)
     if host not in ("127.0.0.1", "localhost", "::1"):
         typer.secho("warning: binding beyond loopback; set TACHYONPULSE_TOKEN", fg=typer.colors.YELLOW, err=True)
     uvicorn.run("tachyonpulse.api:app", host=host, port=port, reload=reload)

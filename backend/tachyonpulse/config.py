@@ -34,9 +34,27 @@ def _env_origins() -> tuple[str, ...]:
     return tuple(o.strip().rstrip("/") for o in raw.split(",") if o.strip())
 
 
-def _env_int(name: str, default: int) -> int:
-    raw = os.environ.get(f"TACHYONPULSE_{name}")
-    return int(raw) if raw else default
+def _env_int(name: str, default: int, low: int | None = None, high: int | None = None) -> int:
+    """Read TACHYONPULSE_<name> as a whole number. A bad value stops startup with a message naming the variable."""
+    raw = os.environ.get(f"TACHYONPULSE_{name}", "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        raise ValueError(f"TACHYONPULSE_{name} must be a whole number, got {raw!r}") from None
+    if (low is not None and value < low) or (high is not None and value > high):
+        raise ValueError(f"TACHYONPULSE_{name} must be between {low} and {high}, got {value}")
+    return value
+
+
+def _default_ui_dir() -> Path | None:
+    """The built dashboard (`npm run build`), if present. The API serves it so no Vite server is needed."""
+    raw = os.environ.get("TACHYONPULSE_UI_DIR", "").strip()
+    if raw.lower() in {"off", "none", "0"}:
+        return None
+    path = Path(raw) if raw else REPO_ROOT / "frontend" / "dist"
+    return path if (path / "index.html").is_file() else None
 
 
 @dataclass(frozen=True)
@@ -57,17 +75,25 @@ class Settings:
     allow_other_users: bool = False
     # Delete stored data older than this many days, once at startup and then hourly. 0 = keep everything.
     retention_days: int = 0
+    # Built dashboard served at "/". None = API only (use the Vite dev server).
+    ui_dir: Path | None = None
 
     @classmethod
     def from_env(cls) -> "Settings":
         data_dir = os.environ.get("TACHYONPULSE_DATA_DIR")
         return cls(
-            host=os.environ.get("TACHYONPULSE_HOST", "127.0.0.1"),
-            port=_env_int("PORT", 8000),
+            host=os.environ.get("TACHYONPULSE_HOST", "").strip() or "127.0.0.1",
+            port=_env_int("PORT", 8000, 1, 65535),
             data_dir=Path(data_dir) if data_dir else REPO_ROOT / "data",
             tachyon_python=os.environ.get("TACHYONPULSE_TACHYON_PYTHON") or _default_tachyon_python(),
             token=os.environ.get("TACHYONPULSE_TOKEN") or None,
-            max_concurrent_captures=_env_int("MAX_CONCURRENT_CAPTURES", 2),
-            retention_days=max(0, _env_int("RETENTION_DAYS", 0)),
+            max_concurrent_captures=_env_int("MAX_CONCURRENT_CAPTURES", 2, 1, 16),
+            # A session request is capped at 3600 s by its own model, so a higher value would do nothing.
+            max_session_seconds=_env_int("MAX_SESSION_SECONDS", 3600, 2, 3600),
+            max_artifact_bytes=_env_int("MAX_ARTIFACT_MB", 20, 1, 1024) * 1024 * 1024,
+            max_dumps=_env_int("MAX_DUMPS", 100, 1, 10000),
+            client_queue_size=_env_int("CLIENT_QUEUE_SIZE", 8, 1, 1024),
+            retention_days=_env_int("RETENTION_DAYS", 0, 0, 3650),
             cors_origins=_env_origins() or cls.cors_origins,
+            ui_dir=_default_ui_dir(),
         )
