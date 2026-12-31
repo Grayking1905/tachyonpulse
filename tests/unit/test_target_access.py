@@ -82,7 +82,7 @@ def test_unsafe_paths_rejected(path):
 
 
 async def _catalog(monkeypatch, body, *, ports=(8001,), schema="/openapi.json"):
-    monkeypatch.setattr(pid_http, "sockets", lambda _: list(ports))
+    monkeypatch.setattr(pid_http, "listeners", lambda _: dict.fromkeys(ports, "127.0.0.1"))
     content = body if isinstance(body, bytes) else json.dumps(body).encode()
     transport = httpx.MockTransport(lambda _: httpx.Response(200, content=content))
     async with httpx.AsyncClient(transport=transport) as client:

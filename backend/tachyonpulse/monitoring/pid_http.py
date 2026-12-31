@@ -20,24 +20,42 @@ def local_path(path):
     return len(path) <= 300 and LOCAL_PATH.fullmatch(path) and not {".", ".."}.intersection(path.split("/"))
 
 
-def sockets(target):
+# Listener address -> loopback address to connect to. "::" may be IPv6-only (the Windows default), so it gets ::1.
+_REACHABLE = {"127.0.0.1": "127.0.0.1", "0.0.0.0": "127.0.0.1", "::1": "::1", "::": "::1",
+              "::ffff:127.0.0.1": "127.0.0.1"}
+
+
+def listeners(target) -> dict[int, str]:
+    """Local HTTP listeners of the PID, IPv4 and IPv6: port -> loopback host to reach it on. IPv4 wins a tie."""
+    found: dict[int, str] = {}
     try:
         if still_same_process(target):
-            return sorted({c.laddr.port for c in psutil.Process(target.pid).net_connections(kind="tcp4")
-                           if c.status == psutil.CONN_LISTEN and c.laddr.ip in {"127.0.0.1", "0.0.0.0"}})
+            for c in psutil.Process(target.pid).net_connections(kind="tcp"):
+                host = _REACHABLE.get(c.laddr.ip) if c.status == psutil.CONN_LISTEN else None
+                if host and found.get(c.laddr.port) != "127.0.0.1":
+                    found[c.laddr.port] = host
     except psutil.NoSuchProcess:
         pass
     except (psutil.AccessDenied, RuntimeError):
         raise InvalidRequest("The operating system denied access to the TCP listener table.") from None
-    return []
+    return dict(sorted(found.items()))
+
+
+def sockets(target) -> list[int]:
+    return list(listeners(target))
+
+
+def base_url(host: str, port: int) -> str:
+    return f"http://[{host}]:{port}" if ":" in host else f"http://{host}:{port}"
 
 
 async def read_catalog(client, target, port, schema_path):
     if not local_path(schema_path) or "{" in schema_path or "}" in schema_path:
         raise InvalidRequest("Use a local path such as /openapi.json.")
-    if port not in await asyncio.to_thread(sockets, target):
+    host = (await asyncio.to_thread(listeners, target)).get(port)
+    if host is None:
         raise InvalidRequest("The selected PID has no matching local HTTP listener.")
-    base = f"http://127.0.0.1:{port}"
+    base = base_url(host, port)
     try:
         async with asyncio.timeout(4), client.stream("GET", base + schema_path) as response:
             response.raise_for_status()
@@ -72,7 +90,7 @@ async def read_catalog(client, target, port, schema_path):
             routes.append({"path": path, "method": method.upper(), "eligible": eligible})
     info = spec.get("info")
     title = info.get("title") if isinstance(info, dict) else None
-    return {"application": str(title or "Python service")[:75], "port": port, "routes": routes[:2000],
+    return {"application": str(title or "Python service")[:75], "port": port, "host": host, "routes": routes[:2000],
             "omitted": max(0, len(routes) - 2000)}
 
 
@@ -89,11 +107,11 @@ async def capture(target, port, schema_path, paths):
         requests = []
         # Sequential requests keep probe load low. Read status and headers only.
         for path in dict.fromkeys(paths):
-            if port not in await asyncio.to_thread(sockets, target):
+            if (await asyncio.to_thread(listeners, target)).get(port) != catalog["host"]:
                 raise InvalidRequest("The process or HTTP listener changed during the capture.")
             started = perf_counter()
             try:
-                async with asyncio.timeout(3), http.stream("GET", f"http://127.0.0.1:{port}{path}") as response:
+                async with asyncio.timeout(3), http.stream("GET", base_url(catalog["host"], port) + path) as response:
                     status = response.status_code
             except (TimeoutError, httpx.RequestError):
                 status = 0

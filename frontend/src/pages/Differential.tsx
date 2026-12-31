@@ -1,17 +1,56 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import { Empty, Page } from "../components/common";
 import { FlameGraph } from "../components/FlameGraph";
 import { useProfiling } from "../hooks/useProfiling";
-import type { DiffResult, ProfileMeta } from "../types/profile";
+import type { DiffResult, ProfileMeta, SessionInfo } from "../types/profile";
 
 const label = (p: ProfileMeta) =>
   `${p.name ?? `#${p.sequence}`} · ${p.mode} · ${p.total_samples.toLocaleString()} samples${p.synthetic ? " · synthetic" : ""}${p.scenario ? ` · ${p.scenario}` : ""}`;
 
+export const sessionLabel = (s: SessionInfo) =>
+  `${s.label ?? (s.pid ? `PID ${s.pid}` : s.provider)} · ${s.mode} · ${new Date(s.created_at).toLocaleString()} · ${s.status}`;
+
+/** One side of the comparison: pick where profiles come from (saved/live, or any past session), then a profile. */
+function ProfilePicker({ title, value, onChange, sessions, defaults, onError }: {
+  title: string; value: string; onChange: (id: string) => void; sessions: SessionInfo[];
+  defaults: ProfileMeta[]; onError: (message: string) => void;
+}) {
+  const [source, setSource] = useState("");
+  const [fromSession, setFromSession] = useState<ProfileMeta[]>([]);
+  const request = useRef(0);
+
+  useEffect(() => {
+    const id = ++request.current;
+    setFromSession([]);
+    if (!source) return;
+    api.get<{ profiles: ProfileMeta[] }>(`/api/sessions/${encodeURIComponent(source)}/profiles?limit=500`)
+      .then((r) => { if (id === request.current) setFromSession(r.profiles); })
+      .catch((e) => { if (id === request.current) onError(errorMessage(e)); });
+  }, [source, onError]);
+
+  const options = source ? fromSession : defaults;
+  return (
+    <fieldset className="row" style={{ border: 0, padding: 0, margin: 0 }}>
+      <legend className="muted small">{title}</legend>
+      <label>Source <select aria-label={`${title} source`} value={source} style={{ minWidth: 220 }}
+        onChange={(e) => { setSource(e.target.value); onChange(""); }}>
+        <option value="">Saved profiles and live session</option>
+        {sessions.map((s) => <option key={s.id} value={s.id}>{sessionLabel(s)}</option>)}
+      </select></label>
+      <label>Profile <select aria-label={`${title} profile`} value={value} onChange={(e) => onChange(e.target.value)} style={{ minWidth: 260 }}>
+        <option value="">Select…</option>{options.map((o) => <option key={o.id} value={o.id}>{label(o)}</option>)}
+      </select></label>
+      {source && !fromSession.length && <span className="muted small">This session has no stored windows.</span>}
+    </fieldset>
+  );
+}
+
 export default function Differential() {
   const { session } = useProfiling();
   const [options, setOptions] = useState<ProfileMeta[]>([]);
+  const [sessions, setSessions] = useState<SessionInfo[]>([]);
   const [params] = useSearchParams();
   const [base, setBase] = useState(params.get("base") ?? "");
   const [cur, setCur] = useState(params.get("current") ?? "");
@@ -22,10 +61,14 @@ export default function Differential() {
 
   const load = useCallback(async () => {
     try {
-      const saved = (await api.get<{ profiles: ProfileMeta[] }>("/api/profiles/saved")).profiles;
-      const recent = session ? (await api.get<{ profiles: ProfileMeta[] }>(`/api/sessions/${session.id}/profiles?limit=20`)).profiles : [];
+      const [saved, recent, past] = await Promise.all([
+        api.get<{ profiles: ProfileMeta[] }>("/api/profiles/saved"),
+        session ? api.get<{ profiles: ProfileMeta[] }>(`/api/sessions/${session.id}/profiles?limit=20`) : { profiles: [] },
+        api.get<{ sessions: SessionInfo[] }>("/api/sessions?limit=200"),
+      ]);
       const seen = new Set<string>();
-      setOptions([...saved, ...recent].filter((p) => !seen.has(p.id) && seen.add(p.id)));
+      setOptions([...saved.profiles, ...recent.profiles].filter((p) => !seen.has(p.id) && seen.add(p.id)));
+      setSessions(past.sessions ?? []);
     } catch (e) {
       setErr(errorMessage(e));
     }
@@ -49,19 +92,17 @@ export default function Differential() {
   return (
     <Page title="Differential" sub="Compares each call path's share of total samples, in percentage points. Red grew, green shrank. A larger share is not automatically a regression: another function may simply have become cheaper.">
       <section className="card">
-        <div className="row">
-          <label>Baseline <select value={base} onChange={(e) => setBase(e.target.value)} style={{ minWidth: 260 }}>
-            <option value="">Select…</option>{options.map((o) => <option key={o.id} value={o.id}>{label(o)}</option>)}
-          </select></label>
-          <label>Current <select value={cur} onChange={(e) => setCur(e.target.value)} style={{ minWidth: 260 }}>
-            <option value="">Select…</option>{options.map((o) => <option key={o.id} value={o.id}>{label(o)}</option>)}
-          </select></label>
+        <ProfilePicker title="Baseline" value={base} onChange={setBase} sessions={sessions} defaults={options} onError={setErr} />
+        <ProfilePicker title="Current" value={cur} onChange={setCur} sessions={sessions} defaults={options} onError={setErr} />
+        <div className="row" style={{ marginTop: 8 }}>
           <button className="btn primary" onClick={run} disabled={!base || !cur || !!same || busy}>{busy ? "Comparing…" : "Compare"}</button>
           <button className="btn" onClick={load}>Refresh list</button>
         </div>
         {same && <div className="muted small">Pick two different profiles.</div>}
-        {!options.length && <div className="muted small" style={{ marginTop: 8 }}>
+        {!options.length && !sessions.length && <div className="muted small" style={{ marginTop: 8 }}>
           No profiles yet. Run a session, use “Save snapshot” on the Live Profiler, then run another (for the demo: baseline scenario, then regressed).</div>}
+        {!!sessions.length && <div className="muted small" style={{ marginTop: 8 }}>
+          Pick a past session as the source to compare any of its windows, saved or not.</div>}
         <div className="muted small" style={{ marginTop: 8 }}>
           Comparing two builds? Save a capture of each (name them, for example, "Commit A" and "Commit B"), or import folded files on <Link to="/folded">Folded Profile</Link>.</div>
       </section>

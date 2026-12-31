@@ -108,6 +108,16 @@ npm.cmd --prefix frontend run dev
 
 Open **<http://127.0.0.1:5173>**.
 
+**One server instead of two:** build the dashboard once, and the API serves it at `/`.
+
+```powershell
+npm.cmd --prefix frontend run build
+.\.venv-backend\Scripts\tachyonpulse.exe serve        # open http://127.0.0.1:8000
+```
+
+The API serves `frontend/dist` when it holds an `index.html` (set `TACHYONPULSE_UI_DIR` for another folder, or `off`).
+Rebuild after changing the frontend. `scripts/example.py` still expects the Vite server unless you set `TACHYONPULSE_UI=http://127.0.0.1:8000`.
+
 ### 3. See it work
 
 | I want to… | Do this |
@@ -262,7 +272,7 @@ Press **Ctrl+K** to jump to any view. Light, dark and system themes are in the t
 | | **Async Inspector** | `/async` | Per-task samples and the logical await-chain tree. |
 | | **Thread Inspector** | `/threads` | Threads as reported by the profiler, with top stacks. |
 | | **Event Loop Blockers** | `/alerts` | Search, filter by confidence and kind. Call path, evidence, limitations. |
-| | **Differential** | `/diff` | Baseline vs current (for example Commit A vs Commit B): functions that regressed in CPU time, added and removed paths. |
+| | **Differential** | `/diff` | Baseline vs current (for example Commit A vs Commit B): functions that regressed in CPU time, added and removed paths. Each side can come from saved profiles, the live session, or any window of any past session. |
 | | **Folded Profile** | `/folded` | Static folded-stack profiles drawn with `d3-flame-graph`. Open stored profiles or `.collapsed` files; save them for comparison. |
 | History | **Snapshots** | `/snapshots` | Session history and saved profiles. Opening one never interrupts a live session. |
 | | **Hung Snapshots** | `/hung` | Manual dump, health watchdog, stored dumps. |
@@ -301,7 +311,7 @@ Full guide: [Recording FastAPI and Starlette endpoints](docs/API_PERFORMANCE.md)
 
 | Way | Changes your app? | What you get |
 |---|---|---|
-| **Monitor by PID → Record live traffic** | No. Uses CPython's debugger attachment to install a temporary in-memory observer. | Timing, status and sampled paths for requests that begin after attachment. Needs a local IPv4 listener, a same-user Uvicorn worker and CPython 3.14+ with remote debugging enabled. |
+| **Monitor by PID → Record live traffic** | No. Uses CPython's debugger attachment to install a temporary in-memory observer. | Timing, status and sampled paths for requests that begin after attachment. Needs a local listener (IPv4 or IPv6 loopback, or a wildcard address), a same-user Uvicorn worker and CPython 3.14+ with remote debugging enabled. |
 | **Recorder launcher** | No source edits. | The same data, published to the dashboard every 10 s. |
 | **Wrap the app** | One line. | The same data, saved to JSON you import later. |
 
@@ -331,7 +341,7 @@ Installed as `tachyonpulse` in `.venv-backend`.
 | `tachyonpulse attach PID [--mode async\|async_all\|threads\|cpu\|combined] [--rate 1khz] [--duration 10] [--threshold-ms 20] [--out profile.json]` | One capture window. Prints hotspots and potential blockers |
 | `tachyonpulse dump PID [--json]` | One-shot raw stack traces: every thread's full Python stack and every asyncio task's await chain |
 | `tachyonpulse compare BASELINE.json CURRENT.json [--top 10]` | Differential of two files written by `attach --out` |
-| `tachyonpulse serve [--host 127.0.0.1] [--port 8000] [--reload]` | Start the API. Warns if you bind beyond loopback |
+| `tachyonpulse serve [--host 127.0.0.1] [--port 8000] [--reload]` | Start the API, and the built dashboard if present. Defaults come from `TACHYONPULSE_HOST`/`PORT`. Warns if you bind beyond loopback |
 
 ---
 
@@ -344,9 +354,16 @@ All settings are optional environment variables (see `.env.example`). The API do
 | `TACHYONPULSE_TACHYON_PYTHON` | `.venv` interpreter if present | Python 3.15+ used for `-m profiling.sampling`. Must match the target's version. |
 | `TACHYONPULSE_TOKEN` | unset | Shared secret. REST then needs `Authorization: Bearer <token>`, and WebSockets need an auth first message. Enter the same value in **Settings**. |
 | `TACHYONPULSE_DATA_DIR` | `data/` | Location of SQLite and artifacts |
-| `TACHYONPULSE_MAX_CONCURRENT_CAPTURES` | `2` | Global cap on simultaneous real captures |
-| `TACHYONPULSE_RETENTION_DAYS` | `0` (keep everything) | Delete sessions, unsaved windows, dumps, reports and audit events older than this many days, at startup and then hourly. Saved profiles, their sessions, running sessions and watchdog targets are kept. |
-| `TACHYONPULSE_HOST`, `TACHYONPULSE_PORT` | `127.0.0.1`, `8000` | Only the bind address **reported** by `/api/health`. The real address comes from the `uvicorn` or `tachyonpulse serve` flags, so keep them in agreement. |
+| `TACHYONPULSE_MAX_CONCURRENT_CAPTURES` | `2` (1-16) | Global cap on simultaneous real captures |
+| `TACHYONPULSE_MAX_SESSION_SECONDS` | `3600` (2-3600) | Longest session anyone may request. A request asking for more is cut to this |
+| `TACHYONPULSE_MAX_ARTIFACT_MB` | `20` (1-1024) | Largest stored profile, report or import, in MB |
+| `TACHYONPULSE_MAX_DUMPS` | `100` (1-10000) | Hung-process dumps kept. The oldest are deleted past this |
+| `TACHYONPULSE_CLIENT_QUEUE_SIZE` | `8` (1-1024) | Messages buffered per WebSocket viewer before old snapshots are dropped |
+| `TACHYONPULSE_RETENTION_DAYS` | `0` (keep everything, 0-3650) | Delete sessions, unsaved windows, dumps, reports and audit events older than this many days, at startup and then hourly. Saved profiles, their sessions, running sessions and watchdog targets are kept. |
+| `TACHYONPULSE_HOST`, `TACHYONPULSE_PORT` | `127.0.0.1`, `8000` | Where `tachyonpulse serve` listens, and what `/api/health` reports. With plain `uvicorn`, its own `--host`/`--port` flags decide, so keep them in agreement. |
+| `TACHYONPULSE_UI_DIR` | `frontend/dist` if built | Built dashboard the API serves at `/`. `off` turns it off |
+
+A value that is not a whole number, or is out of range, stops startup with a message naming the variable.
 | `TACHYONPULSE_CORS_ORIGINS` | `http://127.0.0.1:5173,http://localhost:5173` | Dashboard origins the API accepts (REST CORS, WebSocket and traffic checks). Comma-separated. Set it when the dashboard runs on another port. |
 | `TACHYONPULSE_BACKEND` | `http://127.0.0.1:8000` | Where the Vite dev server finds the API |
 
@@ -359,8 +376,8 @@ All settings are optional environment variables (see `.env.example`). The API do
 | Capture window | 1 to 60 s |
 | Session length | up to 3600 s (default 300) |
 | Blocker threshold | 1 to 5000 ms (default 20) |
-| Profile artifact | 20 MB. 200 unsaved windows kept per session (saved ones are kept) |
-| Retained dumps | 100 |
+| Profile artifact | 20 MB (`TACHYONPULSE_MAX_ARTIFACT_MB`). 200 unsaved windows kept per session (saved ones are kept) |
+| Retained dumps | 100 (`TACHYONPULSE_MAX_DUMPS`) |
 | Concurrency | one session per process, 2 concurrent captures |
 
 Also visible under **Settings → Enforced limits**.

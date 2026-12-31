@@ -7,7 +7,9 @@ import logging
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, Header, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
@@ -119,6 +121,26 @@ class CleanupRequest(BaseModel):
 
 
 CLEANUP_INTERVAL_SECONDS = 3600
+_LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1"}
+_UI_HEADERS = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
+               "Content-Security-Policy": "frame-ancestors 'none'"}
+
+
+def origin_allowed(settings: Settings, origin: str | None, host_header: str | None, scheme: str = "http") -> bool:
+    """A browser origin may call the API if it is listed, or if it is this server itself on a loopback name.
+
+    The loopback-name rule keeps the built dashboard (served from this API) working without listing its port,
+    while a DNS-rebinding page (Host: evil.example) is still refused.
+    """
+    if not origin or origin in settings.cors_origins:
+        return True
+    if not host_header:
+        return False
+    try:
+        hostname = urlsplit(f"//{host_header}").hostname
+    except ValueError:
+        return False
+    return hostname in _LOOPBACK_HOSTS and origin == f"{scheme}://{host_header}"
 
 
 def run_cleanup(repo: Repository, days: int, actor: str) -> dict[str, int]:
@@ -472,8 +494,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def traffic_auth(request: Request, state: AppState = Depends(auth)):
         origin = request.headers.get("origin")
         if (not request.client or request.client.host not in {"127.0.0.1", "::1"}
-                or request.url.hostname not in {"localhost", "127.0.0.1", "::1"}
-                or (origin and origin not in state.settings.cors_origins)):
+                or request.url.hostname not in _LOOPBACK_HOSTS
+                or not origin_allowed(state.settings, origin, request.headers.get("host"), request.url.scheme)):
             raise AppError("TRAFFIC_LOCAL_ONLY", "Traffic attachment is available from the local dashboard.", 403)
         return state
 
@@ -507,7 +529,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         target = await resolve_target(pid, req.creation_time, state.settings, runtime.version if runtime else None)
         ports = await asyncio.to_thread(pid_http.sockets, target)
         if not ports:
-            raise InvalidRequest("This PID has no visible IPv4 loopback listener. Select the server worker PID.")
+            raise InvalidRequest("This PID has no visible loopback listener. Select the server worker PID.")
         candidates = [req.port] if req.port else ports[:4]
         async with pid_http.client() as http:
             for port in candidates:
@@ -607,8 +629,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # ----------------------------------------------------------------- websocket
     async def _ws_serve(ws: WebSocket, channel: str):
         state: AppState = ws.app.state.tp
-        origin = ws.headers.get("origin")
-        if origin and origin not in state.settings.cors_origins:
+        scheme = "https" if ws.url.scheme == "wss" else "http"
+        if not origin_allowed(state.settings, ws.headers.get("origin"), ws.headers.get("host"), scheme):
             await ws.close(code=4403)
             return
         await ws.accept()
@@ -653,7 +675,33 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def ws_events(ws: WebSocket):
         await _ws_serve(ws, EVENTS_CHANNEL)
 
+    # ------------------------------------------------------- built dashboard
+    if settings.ui_dir is not None:
+        _serve_ui(app, settings.ui_dir)
+
     return app
+
+
+def _serve_ui(app: FastAPI, ui_dir: Path) -> None:
+    """Serve `npm run build` output at "/". Registered last, so every API route wins.
+
+    Unknown paths without a file extension get index.html, so dashboard links like /folded reload correctly.
+    """
+    root = ui_dir.resolve()
+    index = root / "index.html"
+
+    @app.get("/{path:path}", include_in_schema=False)
+    async def ui(path: str):
+        if path == "api" or path.startswith(("api/", "ws/")):
+            raise NotFound("Route")
+        candidate = (root / path).resolve()
+        if path and candidate.is_relative_to(root) and candidate.is_file():
+            # Vite puts a content hash in every asset name, so assets can be cached for good.
+            cache = "public, max-age=31536000, immutable" if path.startswith("assets/") else "no-cache"
+            return FileResponse(candidate, headers={**_UI_HEADERS, "Cache-Control": cache})
+        if "." in path.rsplit("/", 1)[-1]:
+            raise NotFound("File")
+        return FileResponse(index, media_type="text/html", headers={**_UI_HEADERS, "Cache-Control": "no-cache"})
 
 
 app = create_app()

@@ -6,12 +6,26 @@ import time
 
 import httpx
 import psutil
+import pytest
 
 
-def test_catalog_and_snapshots_by_pid(client):
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
+def _ipv6_loopback() -> bool:
+    try:
+        with socket.socket(socket.AF_INET6) as sock:
+            sock.bind(("::1", 0))
+        return True
+    except OSError:
+        return False
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", pytest.param("::1", marks=pytest.mark.skipif(
+    not _ipv6_loopback(), reason="no IPv6 loopback on this machine"))])
+def test_catalog_and_snapshots_by_pid(client, host):
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    with socket.socket(family) as sock:
+        sock.bind((host, 0))
         port = sock.getsockname()[1]
+    url = f"http://[{host}]:{port}" if ":" in host else f"http://{host}:{port}"
     code = """
 import os
 from fastapi import FastAPI
@@ -30,16 +44,16 @@ def item(item_id: str):
 def create():
     return {}
 
-uvicorn.run(app, host="127.0.0.1", port=int(os.environ["TP_TEST_PORT"]), log_level="warning")
+uvicorn.run(app, host=os.environ["TP_TEST_HOST"], port=int(os.environ["TP_TEST_PORT"]), log_level="warning")
 """
     import os
-    child = psutil.Popen([sys.executable, "-c", code], env={**os.environ, "TP_TEST_PORT": str(port)},
+    child = psutil.Popen([sys.executable, "-c", code], env={**os.environ, "TP_TEST_PORT": str(port), "TP_TEST_HOST": host},
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         with httpx.Client(trust_env=False, timeout=1) as http:
             for _ in range(60):
                 try:
-                    pid = http.get(f"http://127.0.0.1:{port}/health").raise_for_status().json()["pid"]
+                    pid = http.get(f"{url}/health").raise_for_status().json()["pid"]
                     break
                 except httpx.TransportError:
                     time.sleep(.1)
@@ -51,6 +65,7 @@ uvicorn.run(app, host="127.0.0.1", port=int(os.environ["TP_TEST_PORT"]), log_lev
         payload = {"creation_time": creation}
         discovery = client.post(base + "/routes", json=payload)
         assert discovery.status_code == 200, discovery.text
+        assert discovery.json()["host"] == host
         assert discovery.json()["routes"] == [
             {"method":"GET", "path":"/health", "eligible":True},
             {"method":"POST", "path":"/items", "eligible":False},
