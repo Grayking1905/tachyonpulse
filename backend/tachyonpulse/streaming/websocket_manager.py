@@ -50,7 +50,8 @@ class Subscriber:
             return None
         message = self.queue.popleft()
         if self.dropped and message["type"] == "snapshot":
-            message["data"] = {**message["data"], "dropped_updates": self.dropped}
+            # A copy: the same message dict is queued for every subscriber and kept for replay.
+            message = {**message, "data": {**message["data"], "dropped_updates": self.dropped}}
             self.dropped = 0
         return message
 

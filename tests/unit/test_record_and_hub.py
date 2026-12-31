@@ -65,8 +65,6 @@ async def test_launcher_saves_completed_requests(monkeypatch, tmp_path):
     assert json.loads(files[0].read_text())["requests"][0]["status"] == 200
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: Hub.get writes dropped_updates into the message dict that all "
-                                       "subscribers and the replay cache share")
 async def test_slow_client_loss_is_not_reported_to_fast_client():
     hub = Hub(queue_size=1)
     slow, fast = hub.subscribe("s"), hub.subscribe("s")
@@ -101,8 +99,6 @@ async def test_queue_of_must_keep_messages_stays_bounded():
     assert [(await sub.get(0.01))["data"]["i"] for _ in range(2)] == [3, 4]
 
 
-@pytest.mark.xfail(strict=True, raises=ValueError,
-                   reason="BUG: str.isdigit() accepts superscripts, int() then raises ValueError, not ParseError")
 def test_non_ascii_digit_count_is_a_parse_error():
     with pytest.raises(ParseError):
         parse_folded_stacks("a.py:f:1 \u00b2")

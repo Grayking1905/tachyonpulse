@@ -59,7 +59,8 @@ def parse_folded_stacks(text: str) -> list[StackRecord]:
         if len(line) > MAX_LINE_CHARS:
             raise ParseError(f"line {number}: exceeds maximum length")
         path, _, count_text = line.rpartition(" ")
-        if not path or not count_text.isdigit():
+        # isascii(): str.isdigit() also accepts superscripts such as "²", which int() rejects.
+        if not path or not (count_text.isascii() and count_text.isdigit()):
             raise ParseError(f"line {number}: expected '<stack> <count>'")
         count = int(count_text)
         if count > MAX_COUNT:

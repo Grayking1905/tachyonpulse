@@ -72,6 +72,9 @@ No application code was changed. The three code bugs are recorded as `xfail(stri
 | 3 | Low | When a slow WebSocket client misses updates, the `dropped_updates` count is written into a message shared with other clients. A client that lost nothing can be told it did. | `backend/tachyonpulse/streaming/websocket_manager.py` |
 | 4 | Low | A sample count written as a superscript digit raises `ValueError` instead of `ParseError`. Real sampler output is unlikely to contain one. | `backend/tachyonpulse/analysis/normalizer.py` |
 
+Status on 2026-12-31: all four are fixed. Bug 1 in PR #10, bug 2 in PR #11, bugs 3 and 4 afterwards. Their `xfail` markers are removed,
+so the tests now guard against the bugs coming back. The logs below are from 2026-12-27 and still show the old results.
+
 Full logs: [backend-tests.log](../benchmarks/results/2026-12-27/backend-tests.log), [backend-coverage.txt](../benchmarks/results/2026-12-27/backend-coverage.txt), [frontend-tests.log](../benchmarks/results/2026-12-27/frontend-tests.log).
 
 ## 4. Profiler overhead
