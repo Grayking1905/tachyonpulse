@@ -1,7 +1,34 @@
 """Settings read from the environment: extra dashboard origins and the clean interpreter environment."""
+import os
+
 import pytest
 
-from tachyonpulse.config import Settings, interpreter_env
+from tachyonpulse.config import Settings, interpreter_env, load_env_file
+
+
+@pytest.fixture(autouse=True)
+def clean_env(monkeypatch, tmp_path):
+    """A private copy of the environment with no TACHYONPULSE_* values and no repo `.env`."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("TACHYONPULSE_")}
+    env["TACHYONPULSE_ENV_FILE"] = str(tmp_path / "missing.env")
+    monkeypatch.setattr(os, "environ", env)
+
+
+def test_env_file_is_loaded_and_the_shell_wins(tmp_path):
+    env_file = tmp_path / ".env"
+    env_file.write_text("\ufeff# comment\nexport TACHYONPULSE_MAX_DUMPS=7\nTACHYONPULSE_TOKEN=\"s3cret # kept\"\n"
+                        "TACHYONPULSE_PORT=9001  # trailing note\nTACHYONPULSE_RETENTION_DAYS=30\n"
+                        "PYTHONPATH=/evil\nnot a line\n", encoding="utf-8")
+    os.environ["TACHYONPULSE_ENV_FILE"] = str(env_file)
+    os.environ["TACHYONPULSE_RETENTION_DAYS"] = "5"  # set in the shell
+    s = Settings.from_env()
+    assert (s.max_dumps, s.token, s.port, s.retention_days) == (7, "s3cret # kept", 9001, 5)
+    assert "PYTHONPATH" not in os.environ or os.environ["PYTHONPATH"] != "/evil"
+
+
+def test_missing_env_file_is_fine(tmp_path):
+    assert load_env_file(tmp_path / "nope.env") == []
+    assert load_env_file(tmp_path) == []
 
 
 def test_cors_origins_from_env(monkeypatch):

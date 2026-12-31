@@ -11,10 +11,11 @@ from fastapi.testclient import TestClient
 from tachyonpulse.api import create_app
 from tachyonpulse.config import REPO_ROOT, Settings, interpreter_env
 
-from ..conftest import tachyon_python  # noqa: E402
+from ..conftest import attach_allowed, tachyon_python  # noqa: E402
 
 PY315 = tachyon_python()
-pytestmark = pytest.mark.skipif(PY315 is None, reason="no .venv with CPython 3.15 for the sampler/target")
+pytestmark = [pytest.mark.skipif(PY315 is None, reason="no .venv with CPython 3.15 for the sampler/target"),
+              pytest.mark.skipif(not attach_allowed(), reason="this OS does not let the sampler attach (ptrace)")]
 PORT = 8765
 
 
